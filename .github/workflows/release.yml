@@ -1,0 +1,60 @@
+name: Release plugin
+
+# "Publishing" this marketplace = pushing regenerated dist/ to main.
+# This workflow does that automatically whenever a new @sumrco/cli ships.
+# Security note: no github.event.* data is interpolated into run commands.
+on:
+  workflow_dispatch: {} # manual Release button in the Actions tab
+  schedule:
+    - cron: "17 6 * * *" # daily: pick up new @sumrco/cli releases
+  repository_dispatch:
+    types: [sumr-cli-released] # optional: fired by the CLI release pipeline
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Update @sumrco/cli to latest
+        run: bun update @sumrco/cli
+
+      - name: Activate SUMR modules
+        run: |
+          bunx sumr kontract init --json
+          bunx sumr mission init --yes --json
+
+      - name: Rebuild plugin
+        run: bun run scripts/import.ts --no-validate
+
+      - name: Validate (strict)
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          claude plugin validate . --strict
+          claude plugin validate dist --strict
+
+      - name: Commit and push if content changed
+        run: |
+          if git diff --quiet -- dist .claude-plugin bun.lock package.json; then
+            echo "No changes — plugin already matches latest @sumrco/cli."
+            exit 0
+          fi
+          VERSION=$(bun -e "console.log(require('./node_modules/@sumrco/cli/package.json').version)")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist .claude-plugin bun.lock package.json
+          git commit -m "release: plugin content from @sumrco/cli@${VERSION}"
+          git push

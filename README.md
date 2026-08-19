@@ -1,0 +1,158 @@
+<h1 align="center">
+  <p align="right">
+    <img src="https://dev.sumr.co/sumr-docs.svg?v=1" alt="SUMR" width="200" />
+  </p>
+</h1>
+
+# SUMR Claude Code Plugin Marketplace
+
+This repository is a [Claude Code plugin marketplace](https://code.claude.com/docs/en/plugin-marketplaces)
+that packages the AI guidance shipped with the [`@sumrco/cli`](https://www.npmjs.com/package/@sumrco/cli)
+modules (Playbook, Kontract, Mission) as installable Claude Code plugins.
+
+Claude Code has no central store and no artifact upload — a marketplace is a
+git repo with a `.claude-plugin/marketplace.json` catalog, and the committed
+repo content **is** the distribution. Users add this repo as a marketplace and
+install individual plugins from it.
+
+## Install
+
+```text
+/plugin marketplace add SUMRco/Plugin-Claude
+/plugin install sumr
+```
+
+(`sumr@sumr` is the fully-qualified form — only needed if another registered
+marketplace also ships a plugin named `sumr`.)
+
+Or preconfigure in a repo's `.claude/settings.json` so teammates get a one-tap
+install prompt:
+
+```json
+{
+    "extraKnownMarketplaces": {
+        "sumr": {
+            "source": {
+                "source": "github",
+                "repo": "SUMRco/Plugin-Claude"
+            }
+        }
+    },
+    "enabledPlugins": {
+        "sumr@sumr": true
+    }
+}
+```
+
+> The plugins guide Claude when working with SUMR tooling; the commands they
+> reference require the `sumr` CLI (`npm i -g @sumrco/cli`).
+
+## The `sumr` plugin
+
+One plugin carries the guidance for every public SUMR CLI module:
+
+| Module | Contents |
+|---|---|
+| `playbook` | Playbook authoring skill + technical-writer agent |
+| `kontract` | Kontract usage, authoring, design-profile skills + spec-author agent + spec-change command |
+| `mission` | Mission workflow skill + 6 delivery agents + 6 flow commands |
+
+The plugin version tracks the `@sumrco/cli` version the content was generated
+from, so users receive plugin updates when the CLI releases new bundled
+resources.
+
+## How it works
+
+This repo is a small Bun/TypeScript workspace on top of the published
+`@sumrco/cli`. No sibling checkouts are needed — the CLI bundles every public
+module's AI resources:
+
+```text
+@sumrco/cli (npm, bundled ai/modules/{playbook,kontract,mission}/resources)
+        │  sumr playbook sync --channel claude       (runs here, in this repo)
+        ▼
+.claude/{skills,agents,commands}/sumr-*              (untracked intermediate)
+        │  scripts/import.ts                          (copy, strip `sumr-` prefix, adapt)
+        ▼
+dist/{.claude-plugin/plugin.json,skills,agents,commands}   (committed = the plugin)
+.claude-plugin/marketplace.json                      (committed catalog)
+```
+
+`.claude/` output stays untracked (Playbook manages those `.gitignore`
+entries). `dist/` is the plugin root and — unlike other SUMR repos — is
+**committed**, because the marketplace serves this repo's git content; there
+is no separate publish/upload step.
+
+Inside the plugin every artifact drops the redundant `sumr-` prefix (the
+plugin already namespaces): skills surface as `sumr:kontract-usage`, commands
+as `/sumr:mission-cycle`, agents as `kontract-spec-author`, and internal
+cross-references are rewritten to match.
+
+### One-time machine setup
+
+```bash
+bun install
+bunx sumr kontract init      # activates kontract AI resources for this workspace
+bunx sumr mission init --yes # activates mission AI resources
+```
+
+Activation state lives in the user profile, so each machine (and CI) runs the
+two `init` commands once. `sumr.yaml` (committed) keeps the Playbook channel
+config: Claude only, no local doc sources, AGENTS.md assembly off.
+
+> ⚠️ **Always build through the repo-local CLI** (`bun run build` /
+> `bun run sync`) — never the globally installed/dev-linked `sumr` in this
+> repo. A different CLI version resolves different bundled content and a
+> different managed-output marker, so `sumr playbook sync` from the global
+> binary fails with `OUTPUT_OWNERSHIP_CONFLICT` (and would drift the content
+> if it didn't). `bun run …` resolves `node_modules/.bin/sumr` first.
+
+### Update workflow
+
+Fully automated — [release.yml](.github/workflows/release.yml) runs daily (and
+on manual dispatch or a `sumr-cli-released` repository_dispatch from the CLI
+release pipeline): it bumps `@sumrco/cli`, activates the modules, rebuilds
+`dist/`, validates strictly, and pushes only when content changed. Users pick
+up changes via `/plugin marketplace update sumr` (or automatic refresh).
+
+The same flow works locally when needed:
+
+```bash
+bun update @sumrco/cli   # pick up a new CLI release (content source)
+bun run build            # sync → build dist/ → regenerate manifests → validate
+```
+
+`scripts/import.ts` flags: `--no-sync` (reuse existing `.claude/`),
+`--no-validate` (skip `claude plugin validate`).
+
+### What is intentionally excluded
+
+- Internal engineering resources (devkit standards, Team module) — not part of
+  the public CLI bundle.
+- This repo's own docs — `sumr.yaml` declares no local Playbook sources, so
+  only bundled module resources are rendered.
+- Hooks — public modules ship none today. If one ever does, adapt it to
+  `hooks/hooks.json` with `${CLAUDE_PLUGIN_ROOT}` paths (plugins cannot use
+  `$CLAUDE_PROJECT_DIR` settings.json wiring).
+
+## Publishing checklist
+
+- [ ] This GitHub repo is **public** (or every consumer has git access to it).
+- [ ] `bun run import` is clean and `claude plugin validate . --strict` passes
+      (CI enforces validation + freshness on every push/PR).
+- [ ] Marketplace name `sumr` is stable — users install as
+      `<plugin>@sumr`, and renaming the marketplace breaks installs.
+
+## Repository layout
+
+```text
+.claude-plugin/
+  marketplace.json          # generated catalog (name: sumr, source: ./dist)
+dist/                       # THE plugin (committed): .claude-plugin/plugin.json
+  skills/ agents/ commands/ #   + prefix-stripped generated content
+scripts/
+  import.ts                 # sync + build dist/ + adapt + validate
+import.config.json          # plugin metadata (name, description, prefixes)
+sumr.yaml                   # Playbook channel config (claude only) + kontract profile
+docs/                       # empty on purpose (Playbook requires a sources dir)
+```

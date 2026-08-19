@@ -1,0 +1,14 @@
+{
+    "material-icon-theme.files.associations": {
+        "*.api.yaml": "http",
+        "*.api.yml": "http",
+        "*.async.yaml": "routing",
+        "*.async.yml": "routing",
+        "*.cmd.md": "rocket",
+        "*.hk.md": "settings",
+        "*.lc.md": "settings",
+        "*.rf.md": "changelog",
+        "*.tm.md": "robot",
+        "*.wf.md": "lightning"
+    }
+}

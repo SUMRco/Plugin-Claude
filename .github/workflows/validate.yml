@@ -1,0 +1,40 @@
+name: Validate marketplace
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Activate SUMR modules
+        run: |
+          bunx sumr kontract init --json --quiet || bunx sumr kontract init --json
+          bunx sumr mission init --yes --json
+
+      - name: Rebuild plugin (freshness check)
+        run: |
+          bun run scripts/import.ts --no-validate
+          git diff --exit-code -- dist .claude-plugin sumr.yaml
+
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Validate marketplace manifest
+        run: claude plugin validate . --strict
+
+      - name: Validate plugin
+        run: claude plugin validate dist --strict

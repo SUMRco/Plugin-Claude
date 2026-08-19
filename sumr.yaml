@@ -1,0 +1,25 @@
+# SUMR per-repo configuration for the Claude plugin marketplace.
+# This repo has no Playbook docs of its own — `sumr playbook sync` is used
+# only to render the bundled module resources (Playbook, Kontract, Mission)
+# into .claude/, which scripts/import.ts then copies into plugins/.
+version: 1
+playbook:
+  channels:
+    claude: true
+    codex: false
+    copilot: false
+    cursor: false
+    gemini: false
+    opencode: false
+  sources:
+    - docs
+  agentsMd:
+    enabled: false
+  hideGen: false
+
+kontract:
+  guidance:
+    profile:
+      apiStyle: pragmatic-rest
+      asyncStyle: command-event
+      schemaLayoutStyle: by-product-capability
