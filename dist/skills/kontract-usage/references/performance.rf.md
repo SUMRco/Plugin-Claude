@@ -1,0 +1,89 @@
+# Kontract Performance and Incremental Generation
+
+Kontract is optimized for safe warm runs in large repos. It prefers correctness over stale output: if a cache state is ambiguous, it regenerates.
+
+## Incremental manifests
+
+For each configured source/target/service/channel, Kontract writes a manifest under the repo-local cache:
+
+```text
+.sumr-cache/kontract/bundles/<source>/<target>/manifests/<channel>/<service>/manifest.json
+```
+
+The manifest records the generator config hash, generator implementation hash,
+source dependency graph hash, exact output tree hash, generated files, Bun
+version, and package version.
+
+Warm generation skips a service before parsing/emitting only when all hashes still match. Manual generated-file edits or deletions invalidate the output tree hash and force regeneration.
+
+SUMR-standard audience marker lines emitted from `x-kontract-audiences` and
+`generator.audiences.marker: true` are ordinary generated content and are
+included in the exact output hash. A consumer postprocessor that inserts,
+removes, or changes markers invalidates the manifest and forces regeneration;
+build-scope facts must come from the authored contract and generator
+configuration instead.
+
+## Clean generation
+
+Use scoped clean when the cache or generated output may be stale:
+
+```bash
+sumr kontract generate --source api --target backend --clean
+```
+
+`--clean` removes the selected generated output roots and selected Kontract cache/manifests. It does not remove `.sumr-cache/activations.json`.
+
+## Formatting strategy
+
+CLI generation does not spawn Biome once per generated file. It writes changed files first, then runs one Biome directory format per changed output root. Unchanged warm runs should have zero formatter subprocesses.
+
+## Bundling strategy
+
+API schema roots with no `$ref` or only internal `#/...` refs skip bundling. Roots with external
+refs use Redocly's API schema core in-process, and safe bundles are cached under:
+
+```text
+.sumr-cache/kontract/bundles/<source>/source-cache/bundle-cache/
+```
+
+The source-scoped bundle cache is shared across targets in the same source. A
+source that generates backend contracts and frontend models should bundle each
+unchanged external API schema root once, not once per target. Unsafe or ambiguous
+refs still fall back to target-scoped temporary bundling.
+
+Ambiguous multiline or remote refs take the safe path and regenerate/bundle rather than trusting a stale cache.
+
+Emergency fallback:
+
+```bash
+KONTRACT_DISABLE_REDOCLY_CORE=1 sumr kontract generate
+```
+
+## Worker strategy
+
+When concurrency is greater than one, Kontract uses a Bun worker pool for parse/extract/emit/write tasks. The main process still owns discovery, manifest validation, final generated entry points, final formatting, and summaries.
+
+Emergency/debug fallbacks:
+
+```bash
+KONTRACT_DISABLE_WORKERS=1 sumr kontract generate
+KONTRACT_FORCE_MAIN_THREAD=1 sumr kontract generate
+```
+
+## Benchmarking
+
+Use the local synthetic benchmark before changing generation orchestration, formatting, file writing, bundling, or cache behavior:
+
+```bash
+bun run tools perf generate --count=50 --concurrency=8 --mode=both
+bun run tools perf generate --count=100 --concurrency=8 --mode=both --root=.tmp/kontract-performance-100
+bun run tools perf generate --count=20 --concurrency=8 --mode=both --refs=external --targets=both
+```
+
+Benchmark output stays under `.tmp/` and writes both `results.json` and `README.md` with phase timings, counters, and subprocess resource usage. Use `--refs=internal` to confirm bundling is skipped, and `--refs=external --targets=both` to confirm the shared bundle cache keeps cold-run in-process bundling at roughly one per schema root instead of one per target.
+
+Local signal after in-process API schema bundling:
+
+- `--count=1000 --refs=external --targets=both --concurrency=8`: cold `8.72s`, warm `0.83s`.
+- Warm manifests skipped all `2000` source/target work items and ran zero formatter/bundler subprocesses.
+- Cold formatting stayed at 2 Biome subprocesses for 2 changed output roots.
