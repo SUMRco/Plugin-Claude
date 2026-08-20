@@ -24,15 +24,13 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4.0"
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: Update @sumrco/cli to latest
-        run: bun update @sumrco/cli
+        run: bun add --dev --exact @sumrco/cli@latest
 
       - name: Activate SUMR modules
         run: |
@@ -50,13 +48,13 @@ jobs:
 
       - name: Commit and push if content changed
         run: |
-          if git diff --quiet -- dist .claude-plugin bun.lock package.json; then
+          if git diff --quiet -- dist .claude-plugin package.json; then
             echo "No changes — plugin already matches latest @sumrco/cli."
             exit 0
           fi
           VERSION=$(bun -e "console.log(require('./node_modules/@sumrco/cli/package.json').version)")
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist .claude-plugin bun.lock package.json
+          git add dist .claude-plugin package.json
           git commit -m "release: plugin content from @sumrco/cli@${VERSION}"
           git push
