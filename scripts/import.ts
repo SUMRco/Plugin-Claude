@@ -67,8 +67,21 @@ function cliVersion(): string {
     return pkg.version;
 }
 
+// Playbook refuses to overwrite outputs written by an older @sumrco/cli, so
+// the untracked .claude/ intermediate is cleared before every sync.
+function clearIntermediate(): void {
+    for (const dir of ['skills', 'agents', 'commands', 'workflows', 'hooks']) {
+        const path = join(SRC_CLAUDE, dir);
+        if (!existsSync(path)) continue;
+        for (const entry of readdirSync(path)) {
+            if (entry.startsWith('sumr-')) rmSync(join(path, entry), { force: true, recursive: true });
+        }
+    }
+}
+
 function playbookSync(): void {
     if (!existsSync(SUMR_BIN)) fail('node_modules/.bin/sumr not found — run `bun install` first.');
+    clearIntermediate();
     console.log('↻ sumr playbook sync --channel claude');
     const result = spawnSync(SUMR_BIN, ['playbook', 'sync', '--channel', 'claude'], { cwd: REPO_ROOT, stdio: 'inherit' });
     if (result.status !== 0) fail('playbook sync failed');
