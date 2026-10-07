@@ -14,7 +14,8 @@ Use this workflow after implementation and validation evidence exists.
 4. Review and edit the generated PR body for scope drift, local-only paths, raw commit logs, and raw diff stats.
 5. Remove or split unrelated dependency, audit, tooling, infrastructure, or cleanup changes unless they are required for the issue.
 6. Record the reviewed body with `sumr mission pr <key> --accept-preview`.
-7. Ask before `--create-draft` or `--create`.
+7. Ask before `--create-draft` or `--create`. If the pull request was already merged from this branch at
+   HEAD, either command records it without pushing or creating anything.
 
 Never merge or mutate issue/project state.
 

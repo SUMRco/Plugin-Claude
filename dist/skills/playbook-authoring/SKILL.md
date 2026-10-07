@@ -5,6 +5,8 @@ metadata:
   content-source: core
   created-by: sumr-playbook
   module: playbook
+  provider: "@sumrco/cli"
+  resource: playbook
 name: playbook-authoring
 ---
 
@@ -61,7 +63,7 @@ lifecycle automation must originate in canonical Playbook sources under
 
 - Edit topics/references for reusable guidance.
 - Edit `team-member` docs for delegated role behavior.
-- Edit `command` or `workflow` docs for invoked flows and orchestration.
+- Edit `command` docs for user-invoked flows and `workflow` docs for multi-agent orchestration.
 - Edit `lifecycle` docs for automatic tool/session behavior.
 - If a renderer cannot express the source correctly, fix the customer-agnostic
   renderer and regenerate; never patch its output.
@@ -124,12 +126,19 @@ docs/standards/testing/
 └── playwright-cli-command-catalog.md
 ```
 
-## Frontmatter (All Files)
+## Frontmatter (Renderable Topics)
 
-Every `.md` file under `docs/` must have at minimum `name`, `title`, and `description`. Always quote `description` in double quotes.
+A renderable Topic must include `category`, `name`, `title`, and `description`. Always quote `description` in double quotes.
+
+Markdown without complete Topic identity remains a Document. A Document that
+supplies `name`, `title`, and `description` but omits or declares an invalid
+`category` fails closed before status reporting, validation completion, AI
+Channel rendering, or pruning. Correct canonical source frontmatter directly;
+Playbook does not infer or rewrite categories.
 
 ```yaml
 ---
+category: how-to:concept
 name: unique-kebab-identifier
 title: Human Readable Title
 description: "What this doc covers. Use when doing X."
@@ -171,7 +180,7 @@ Recommended top-level folders under `docs/`:
 | `architecture/` | System design and diagrams |
 | `standards/` | Domain rules — also: `guidelines/`, `playbook/`, `handbook/`, `conventions/`, `practices/` |
 | `team-members/` | Orchestrators and cross-domain AI agents |
-| `workflows/` | User-invoked AI workflows |
+| `workflows/` | Multi-agent orchestration workflows |
 | `lifecycle/` | Lifecycle automation scripts |
 | `processes/` | Workflows and runbooks |
 
@@ -262,9 +271,9 @@ See `docs/standards/backend/overview.md` for the backend rules.
 
 ## Checklist
 
-Before committing any `.md` file under `docs/`:
+Before committing a renderable Topic under `docs/`:
 
-- [ ] `name`, `title`, and `description` present
+- [ ] Explicit allowed `category`, plus `name`, `title`, and `description`, present
 - [ ] `description` is in double quotes, third person, specific
 - [ ] Main how-to docs have `## When to Use` section
 - [ ] Reference files have `title`, `label`, `when`, `order` — and no `## When to Use` in body
