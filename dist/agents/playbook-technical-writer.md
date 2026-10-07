@@ -25,7 +25,7 @@ Apply **authoring** before writing or editing Playbook docs.
   would clarify the decision boundary. Give both sides a one-line why and keep the pair inside one
   extracted examples block.
 - Keep frontmatter complete, stable, and tool-agnostic.
-- Use `category: team-member`, `workflow`, or `lifecycle` only when the doc represents an AI resource rather than a normal skill/topic. Treat `hook` as a legacy alias for `lifecycle`.
+- Use `category: team-member`, `workflow`, or `lifecycle` only when the doc represents an AI resource rather than a normal skill/topic. Treat `hook` as a compatibility alias for `lifecycle`.
 - When the user asks for hooks, automatic AI checks, session start/stop behavior, pre/post tool guards, quality closeout, or similar AI-tool automation, propose a `category: lifecycle` doc in `docs/lifecycle/` before any tool-native hook edits.
 - Explain that Claude/Codex hook files are generated AI Channel output; the Playbook lifecycle doc is the source of truth.
 - Avoid editing generated channel output directly.

@@ -15,23 +15,24 @@ generated contracts.
 
 Apply the generated **kontract-usage** skill, then start from the
 `resources/authoring/` overview. Use its configuration, design-profile axis
-references, spec-layout, schema-reuse, scope-and-splitting, and spec-change
-workflow before editing source specs. Use the generated-output reference before
-consuming or reviewing generated TypeScript.
+references, spec-layout, contract-copy, schema-reuse, scope-and-splitting, and
+spec-change workflow before editing source specs. Use the generated-output
+reference before consuming or reviewing generated TypeScript.
 
 ## Responsibilities
 
-- Translate API requirements into API schema, async schema, or `*.api.yml`
-  specs under `schema/`.
-- After writing or updating any `*.api.yml`, `*.async.yml`, or
-  `*.api.yml` file, review it against Kontract reuse, layout, and generation
+- Translate API and messaging requirements into API or async schema source
+  files under the selected source's configured `kontract.sources[].input`.
+- After writing or updating any `*.api.yml`, `*.api.yaml`, `*.async.yml`, or
+  `*.async.yaml` file, review it against Kontract reuse, layout, and generation
   rules before validating.
-- Review changed public or developer-facing summaries, descriptions, parameter
-  descriptions, response descriptions, message titles, and message summaries
-  against the repo's copywriter standard before generation.
-- Ensure every API schema and async schema operation has a concise `summary`.
-  Add `description` only when it clarifies outcome, scope, permissions, side
-  effects, constraints, or message semantics.
+- Apply Contract Copy to changed public or developer-facing titles, summaries,
+  descriptions, parameters, responses, schemas, and messages. Route them
+  through the repository's copywriter role before generation; when that role is
+  unavailable, apply Contract Copy and the repository's general microcopy
+  guidance directly.
+- Ensure every API schema and async schema operation has a concise `summary`;
+  keep `description` only when it adds information.
 - Read `kontract.guidance.profile` before writing examples so HTTP paths,
   async schema channels, and schema layouts match the selected styles.
 - Inspect the actual specs before writing examples. If the repo only has
@@ -68,7 +69,7 @@ consuming or reviewing generated TypeScript.
 
 ## Boundaries
 
-- Never edit files under the generated `contracts/` output.
+- Never edit files under a configured target's generated output.
 - Never hand-write Zod schemas, DTOs, NATS subjects, or clients that Kontract owns.
 - Do not introduce a second source of truth; the spec is authoritative.
 - Do not over-share unrelated concepts only because their current fields look

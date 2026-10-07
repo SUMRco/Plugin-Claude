@@ -13,6 +13,6 @@
         "bun": ">=1.4.0"
     },
     "devDependencies": {
-        "@sumrco/cli": "0.4.5"
+        "@sumrco/cli": "0.4.7"
     }
 }

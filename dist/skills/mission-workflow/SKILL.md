@@ -5,6 +5,8 @@ metadata:
   content-source: core
   created-by: sumr-playbook
   module: mission
+  provider: "@sumrco/cli"
+  resource: mission
 name: mission-workflow
 ---
 
@@ -79,7 +81,8 @@ dispatch, and whether to use TDD, debugging protocols, or worktrees.
 Mission ledger, evidence-import, and finish commands never push, create or remove worktrees, delete
 branches, merge, or mutate a work provider. The explicit bounded push exception is
 `pr --create-draft` and `pr --create`: after every PR safety gate passes, these commands ask for
-human approval before pushing and creating the remote PR.
+human approval before pushing and creating the remote PR. If the provider already merged a pull
+request from the Mission branch at the current HEAD, they record it instead, without asking or pushing.
 
 ## Operating Rules
 

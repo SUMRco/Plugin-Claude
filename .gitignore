@@ -19,15 +19,21 @@ node_modules/
 .claude/commands/sumr-*
 .claude/workflows/sumr-*
 .claude/rules/sumr-*
+.claude/playbook-support/
 .agents/skills/sumr-*/
-.codex/skills/sumr-*/
 .codex/agents/sumr-*.toml
+.codex/AGENTS.md
+.codex/playbook-support/
 .cursor/skills/sumr-*/
+.cursor/playbook-support/
 .github/instructions/sumr-*
 .github/agents/sumr-*
+.github/playbook-support/
 .gemini/skills/sumr-*/
 .gemini/agents/sumr-*
+.gemini/playbook-support/
 .opencode/skills/sumr-*/
 .opencode/commands/sumr-*
 .opencode/agents/sumr-*
+.opencode/playbook-support/
 # sumr-playbook:end

@@ -5,6 +5,8 @@ metadata:
   content-source: core
   created-by: sumr-playbook
   module: kontract
+  provider: "@sumrco/cli"
+  resource: kontract
 name: kontract-usage
 ---
 
@@ -215,15 +217,15 @@ Roadmap and future generator ideas live in `docs/internal/generator-roadmap.md`;
   dependency and invoke `node_modules/.bin` / `Bun.resolveSync` instead.
 - Treat everything under the generated `contracts/` output as read-only.
 - Keep specs the single source of truth; do not hand-write Zod/DTOs that Kontract owns.
-- After writing or updating any `*.api.yml` or `*.async.yml` file, review the
-  schema for duplicated concepts before generation.
-- Every API schema and async schema operation should include a concise
-  `summary`. Add `description` when outcome, scope, permissions, side effects,
-  constraints, or message semantics need more context.
-- Treat `summary`, `description`, `title`, parameter descriptions, response
-  descriptions, and message descriptions as user-facing copy when they appear in
-  docs, Swagger, Scalar, generated SDKs, or AI answers. Review changed copy
-  against the repo's copywriter standard before generation.
+- After writing or updating any `*.api.yml`, `*.api.yaml`, `*.async.yml`, or
+  `*.async.yaml` file, review the schema for duplicated concepts before
+  generation.
+- Follow the Contract Copy reference for API and async schema text. Every
+  operation must have a concise `summary`; keep `description` only when it adds
+  information, and route public or developer-facing copy through the
+  repository's copywriter role before generation. When that role is
+  unavailable, apply Contract Copy and the repository's general microcopy
+  guidance directly.
 - Design specs for reuse: shared parameters, scalar constraints, error responses,
   response envelope fragments, pagination metadata, repeated nested value
   objects, and common config objects belong in shared components referenced

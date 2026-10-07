@@ -1,10 +1,12 @@
 ---
-description: "How Kontract profile values guide HTTP, async schema, and schema directory examples without changing generation."
+description: "How Kontract profile values guide HTTP, async schema, and schema directory examples without changing generation. Use when configuring or reviewing guidance profiles and schema layout examples."
 metadata:
   canonical-name: "sumr-kontract:design-profile"
   content-source: core
   created-by: sumr-playbook
   module: kontract
+  provider: "@sumrco/cli"
+  resource: kontract
 name: kontract-design-profile
 ---
 
