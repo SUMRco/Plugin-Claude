@@ -150,9 +150,21 @@ bun run build            # sync → build dist/ → regenerate manifests → val
   marketplace.json          # generated catalog (name: sumr, source: ./dist)
 dist/                       # THE plugin (committed): .claude-plugin/plugin.json
   skills/ agents/ commands/ #   + prefix-stripped generated content
+  icon.png LICENSE          #   + listing assets copied from assets/ and LICENSE
+assets/icon.png             # Claude directory listing icon (512×512 SUMR app icon)
 scripts/
   import.ts                 # sync + build dist/ + adapt + validate
-import.config.json          # plugin metadata (name, description, prefixes)
+import.config.json          # plugin metadata (name, description, prefixes, icon, license)
 sumr.yaml                   # Playbook channel config (claude only) + kontract profile
 docs/                       # empty on purpose (Playbook requires a sources dir)
 ```
+
+## Claude directory listing
+
+`dist/` is validated with `claude plugin validate dist --profile directory --strict`
+in CI. To list it on claude.ai, make this repository public and submit it as a
+plugin bundle at https://claude.ai/directory/manage.
+
+## License
+
+Proprietary: see [LICENSE](LICENSE) (`LicenseRef-SUMR`).

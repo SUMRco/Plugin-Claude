@@ -31,6 +31,10 @@ interface PluginSpec {
     prefixes: string[];
     category: string;
     keywords: string[];
+    /** Repo-relative path to the listing icon (PNG); copied to dist/icon.png. */
+    icon: string;
+    /** SPDX id or LicenseRef; the repo-root LICENSE file is copied into dist/. */
+    license: string;
 }
 
 interface ImportConfig {
@@ -219,6 +223,15 @@ function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
         }
     }
 
+    // Listing assets: the plugin root (dist/) must carry its own icon and
+    // LICENSE — the Claude directory reads them from the plugin, not the repo.
+    const iconSrc = join(REPO_ROOT, spec.icon);
+    const licenseSrc = join(REPO_ROOT, 'LICENSE');
+    if (!existsSync(iconSrc)) fail(`Icon not found: ${spec.icon}`);
+    if (!existsSync(licenseSrc)) fail('LICENSE not found at repo root');
+    cpSync(iconSrc, join(pluginDir, 'icon.png'));
+    cpSync(licenseSrc, join(pluginDir, 'LICENSE'));
+
     if (counts.skills === 0) fail(`Plugin ${spec.name} imported 0 skills — check prefixes ${spec.prefixes.join(', ')} against ${srcSkills}. Did the module activate? (kontract init / mission init)`);
 
     // Plugin manifest. Plugin content ships bundled with @sumrco/cli, so the
@@ -232,6 +245,8 @@ function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
         author: config.marketplace.owner,
         homepage: `https://github.com/${MARKETPLACE_REPO}`,
         repository: `https://github.com/${MARKETPLACE_REPO}`,
+        license: spec.license,
+        icon: './icon.png',
         keywords: spec.keywords,
     };
     mkdirSync(join(pluginDir, '.claude-plugin'), { recursive: true });

@@ -12,11 +12,24 @@
         {
             "name": "sumr",
             "displayName": "SUMR",
-            "description": "AI guidance for the SUMR CLI modules — Playbook doc authoring, Kontract API/async contract authoring and generation, and the Mission delivery workflow with its agents and commands. Requires the `sumr` CLI (@sumrco/cli).",
+            "description": "AI guidance for the SUMR CLI modules \u2014 Playbook doc authoring, Kontract API/async contract authoring and generation, and the Mission delivery workflow with its agents and commands. Requires the `sumr` CLI (@sumrco/cli).",
             "sourcePackage": "@sumrco/cli",
-            "prefixes": ["sumr-"],
+            "prefixes": [
+                "sumr-"
+            ],
             "category": "development",
-            "keywords": ["sumr", "playbook", "kontract", "mission", "docs", "openapi", "asyncapi", "workflow"]
+            "keywords": [
+                "sumr",
+                "playbook",
+                "kontract",
+                "mission",
+                "docs",
+                "openapi",
+                "asyncapi",
+                "workflow"
+            ],
+            "icon": "assets/icon.png",
+            "license": "LicenseRef-SUMR"
         }
     ]
 }
