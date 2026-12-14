@@ -150,7 +150,7 @@ bun run build            # sync → build dist/ → regenerate manifests → val
   marketplace.json          # generated catalog (name: sumr, source: ./dist)
 dist/                       # THE plugin (committed): .claude-plugin/plugin.json
   skills/ agents/ commands/ #   + prefix-stripped generated content
-  icon.png LICENSE          #   + listing assets copied from assets/ and LICENSE
+  LICENSE                   #   + LICENSE; .claude-plugin/icon.png = listing icon
 assets/icon.png             # Claude directory listing icon (512×512 SUMR app icon)
 scripts/
   import.ts                 # sync + build dist/ + adapt + validate

@@ -25,7 +25,9 @@ node_modules/
 .codex/AGENTS.md
 .codex/playbook-support/
 .cursor/skills/sumr-*/
+.cursor/agents/sumr-*
 .cursor/playbook-support/
+.github/skills/sumr-*/
 .github/instructions/sumr-*
 .github/agents/sumr-*
 .github/playbook-support/

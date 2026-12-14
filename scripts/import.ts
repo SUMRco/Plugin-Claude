@@ -31,7 +31,7 @@ interface PluginSpec {
     prefixes: string[];
     category: string;
     keywords: string[];
-    /** Repo-relative path to the listing icon (PNG); copied to dist/icon.png. */
+    /** Repo-relative path to the listing icon (PNG); copied to dist/.claude-plugin/icon.png. */
     icon: string;
     /** SPDX id or LicenseRef; the repo-root LICENSE file is copied into dist/. */
     license: string;
@@ -229,7 +229,9 @@ function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
     const licenseSrc = join(REPO_ROOT, 'LICENSE');
     if (!existsSync(iconSrc)) fail(`Icon not found: ${spec.icon}`);
     if (!existsSync(licenseSrc)) fail('LICENSE not found at repo root');
-    cpSync(iconSrc, join(pluginDir, 'icon.png'));
+    rmSync(join(pluginDir, 'icon.png'), { force: true });
+    mkdirSync(join(pluginDir, '.claude-plugin'), { recursive: true });
+    cpSync(iconSrc, join(pluginDir, '.claude-plugin', 'icon.png'));
     cpSync(licenseSrc, join(pluginDir, 'LICENSE'));
 
     if (counts.skills === 0) fail(`Plugin ${spec.name} imported 0 skills — check prefixes ${spec.prefixes.join(', ')} against ${srcSkills}. Did the module activate? (kontract init / mission init)`);
@@ -246,7 +248,7 @@ function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
         homepage: `https://github.com/${MARKETPLACE_REPO}`,
         repository: `https://github.com/${MARKETPLACE_REPO}`,
         license: spec.license,
-        icon: './icon.png',
+        icon: './.claude-plugin/icon.png',
         keywords: spec.keywords,
     };
     mkdirSync(join(pluginDir, '.claude-plugin'), { recursive: true });
