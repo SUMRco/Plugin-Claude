@@ -1,14 +1,27 @@
 name: Release plugin
 
-# "Publishing" this marketplace = pushing regenerated dist/ to main.
-# This workflow does that automatically whenever a new @sumrco/cli ships.
-# Security note: no github.event.* data is interpolated into run commands.
+# "Publishing" this marketplace = merging regenerated dist/ into main.
+# Triggers:
+#   - repository_dispatch `sumr-cli-released` — sent by the SUMR CLI release
+#     workflow (Devkit template homebrew-release.yml) with
+#     client_payload.version. npm publication of @sumrco/cli is staged and
+#     approved by a human, so this run waits for that exact version to be
+#     live on npm before rebuilding.
+#   - daily schedule — safety net for missed dispatches.
+#   - workflow_dispatch — manual Release button, optional version input.
+# Security note: no github.event.* data is interpolated into run commands;
+# the requested version reaches the shell through env and is validated.
 on:
-  workflow_dispatch: {} # manual Release button in the Actions tab
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "@sumrco/cli version to release (empty = latest)"
+        required: false
+        default: ""
   schedule:
-    - cron: "17 6 * * *" # daily: pick up new @sumrco/cli releases
+    - cron: "17 6 * * *"
   repository_dispatch:
-    types: [sumr-cli-released] # optional: fired by the CLI release pipeline
+    types: [sumr-cli-released]
 
 permissions:
   contents: write
@@ -21,6 +34,7 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -32,29 +46,71 @@ jobs:
         with:
           node-version: 24
 
-      - name: Update @sumrco/cli to latest
-        run: bun add --dev --exact @sumrco/cli@latest
+      - name: Resolve requested @sumrco/cli version
+        id: target
+        env:
+          DISPATCH_VERSION: ${{ github.event.client_payload.version }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          requested="${DISPATCH_VERSION:-${INPUT_VERSION:-}}"
+          if [ -n "$requested" ] && ! printf '%s' "$requested" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Invalid version '$requested' (expected X.Y.Z)"
+            exit 1
+          fi
+          echo "version=${requested}" >> "$GITHUB_OUTPUT"
+
+      # Staged npm publishes go live only after a human approves them, so a
+      # dispatched version may not be installable yet. Poll for up to ~5.5h;
+      # if it is still missing, stop cleanly and let the daily run catch up.
+      - name: Wait for the version on npm
+        id: wait
+        if: steps.target.outputs.version != ''
+        env:
+          VERSION: ${{ steps.target.outputs.version }}
+        run: |
+          for attempt in $(seq 1 66); do
+            if [ "$(npm view "@sumrco/cli@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
+              echo "@sumrco/cli@${VERSION} is live on npm."
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Waiting for @sumrco/cli@${VERSION} on npm (attempt ${attempt}/66)…"
+            sleep 300
+          done
+          echo "::warning::@sumrco/cli@${VERSION} not live on npm yet; the daily run will pick it up."
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+
+      - name: Update @sumrco/cli
+        id: update
+        if: steps.wait.outputs.ready != 'false'
+        env:
+          VERSION: ${{ steps.target.outputs.version }}
+        run: bun add --dev --exact "@sumrco/cli@${VERSION:-latest}"
 
       - name: Activate SUMR modules
+        if: steps.update.outcome == 'success'
         run: |
           bunx sumr kontract init --json
           bunx sumr mission init --yes --json
 
       - name: Rebuild plugin
+        if: steps.update.outcome == 'success'
         run: bun run scripts/import.ts --no-validate
 
       - name: Validate (strict)
+        if: steps.update.outcome == 'success'
         run: |
           npm install -g @anthropic-ai/claude-code
           claude plugin validate . --strict
           claude plugin validate dist --strict
+          claude plugin validate dist --profile directory --strict
 
-      - name: Open release PR if content changed
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Push release branch if content changed
+        id: branch
+        if: steps.update.outcome == 'success'
         run: |
           if git diff --quiet -- dist .claude-plugin package.json bun.lock; then
-            echo "No changes — plugin already matches latest @sumrco/cli."
+            echo "No changes — plugin already matches this @sumrco/cli."
             exit 0
           fi
           VERSION=$(bun -e "console.log(require('./node_modules/@sumrco/cli/package.json').version)")
@@ -65,13 +121,36 @@ jobs:
           git add dist .claude-plugin package.json bun.lock
           git commit -m "release: plugin content from @sumrco/cli@${VERSION}"
           git push -f origin "$BRANCH"
-          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
-            # PR creation by GITHUB_TOKEN requires the org/repo setting
-            # "Allow GitHub Actions to create and approve pull requests".
-            # If policy blocks it, the branch is still pushed — open the PR
-            # from the printed compare URL.
-            gh pr create --base main --head "$BRANCH" \
-              --title "release: plugin content from @sumrco/cli@${VERSION}" \
-              --body "Automated rebuild from @sumrco/cli@${VERSION}. Review the dist/ content diff and merge to publish." \
-              || echo "::warning::PR creation blocked by policy. Open manually: https://github.com/SUMRco/Plugin-Claude/compare/main...${BRANCH}"
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      # The SUMRco org blocks GITHUB_TOKEN from opening PRs, so the PR is
+      # opened as the SUMR Release Bot app (installed org-wide with
+      # contents + pull_requests write). A PR opened by the app also
+      # triggers the Validate workflow, which GITHUB_TOKEN PRs would not.
+      - name: Create SUMR Release Bot token
+        id: bot
+        if: steps.branch.outputs.branch != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3.2.0
+        with:
+          client-id: ${{ vars.SUMR_RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.SUMR_RELEASE_BOT_PRIVATE_KEY }}
+          owner: SUMRco
+          repositories: Plugin-Claude
+
+      - name: Open release PR
+        if: steps.branch.outputs.branch != ''
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token || github.token }}
+          BRANCH: ${{ steps.branch.outputs.branch }}
+          VERSION: ${{ steps.branch.outputs.version }}
+        run: |
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            echo "Release PR for ${BRANCH} already open."
+            exit 0
           fi
+          gh pr create --base main --head "$BRANCH" \
+            --title "release: plugin content from @sumrco/cli@${VERSION}" \
+            --body "Automated rebuild from @sumrco/cli@${VERSION}. Review the dist/ content diff and merge to publish." \
+            || echo "::warning::Could not open the PR (SUMR Release Bot secrets missing?). Open manually: https://github.com/SUMRco/Plugin-Claude/compare/main...${BRANCH}"
