@@ -1,4 +1,6 @@
 ---
+user-invocable: false
+disable-model-invocation: false
 description: "How Kontract spec authors configure guidance, organize specs, reuse schemas, and change API or async schema files safely. Use when creating, moving, reviewing, or refactoring Kontract source specs."
 metadata:
   canonical-name: "sumr-kontract:authoring"

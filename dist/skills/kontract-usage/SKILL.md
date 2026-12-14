@@ -1,4 +1,6 @@
 ---
+user-invocable: false
+disable-model-invocation: false
 description: "How to use the Kontract module in the SUMR CLI to review, validate, and generate API and microservice contracts from API and async schemas. Use when adding, changing, reviewing, validating, or generating API contracts, validation schemas, DTOs, SDK models, message subjects, or microservice message contracts."
 metadata:
   canonical-name: "sumr-kontract:usage"
@@ -212,9 +214,17 @@ Roadmap and future generator ideas live in `docs/internal/generator-roadmap.md`;
 ## Core Rules
 
 - Validate before you generate: `sumr kontract validate` then `sumr kontract generate`.
-- Kontract's async validate/bundle path uses a **pinned** `@asyncapi/cli` install
-  and the local binary. Do not suggest `bunx` / `npx` for that tool — declare the
-  dependency and invoke `node_modules/.bin` / `Bun.resolveSync` instead.
+- Kontract's async validate/bundle path uses its pinned parser and bundler
+  libraries in-process. Do not install or invoke a separate AsyncAPI CLI.
+- Export portable AsyncAPI with `sumr kontract bundle --input <file> --output <file>`.
+  No generator configuration is required. The command expands `$sets`, normalizes
+  `async:`, bundles local references, and omits generation-cache origins. Remote
+  references and source/dependency overwrites are rejected. An invalid export
+  leaves an existing output unchanged; `--quiet` suppresses success output.
+- Repeated message IDs must describe equivalent payloads. Parser-generated
+  anonymous identities alone do not create a conflict; authored schema metadata
+  and payload differences still do. Ambiguous or circular comparisons fail with
+  an error instead of silently selecting a payload.
 - Treat everything under the generated `contracts/` output as read-only.
 - Keep specs the single source of truth; do not hand-write Zod/DTOs that Kontract owns.
 - After writing or updating any `*.api.yml`, `*.api.yaml`, `*.async.yml`, or

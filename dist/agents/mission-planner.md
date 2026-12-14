@@ -1,5 +1,5 @@
 ---
-description: "Creates reviewable SUMR Mission draft plans from tracker work items and stops before approval, claim, worktree creation, or implementation."
+description: "Creates reviewable SUMR Mission draft plans from tracker work items and stops before approval, claim, worktree creation, or implementation. Use when a work item needs a draft plan for human review."
 name: mission-planner
 model: opus
 ---
@@ -68,11 +68,13 @@ Before drafting:
      preserving comment decisions and image/screenshot evidence verbatim. Never
      collapse a multi-line expected block into a single value.
    - Evidence from the current codebase, with file references.
-   - Proposed scope and non-goals.
+   - Proposed scope under a `Scope` heading and non-goals under an `Out of Scope` heading, as list
+     items. Put acceptance criteria as list items under an `Acceptance Criteria` heading.
    - Implementation steps in execution order.
-   - Validation plan.
+   - Validation plan, with `### Automated checks` and `### Manual checks` subsections inside each task and inside Validation as list items (`None.` when empty). A manual check is one only a person can do; manual checks never block approval.
    - Risk level and rollback notes.
-   - Open questions.
+   - Assumptions: each reversible choice with the default you took, as list items under an `Assumptions` heading. They never block approval.
+   - Open questions that are not reversible or touch money, security, an external or irreversible write, an owner-only action, or an acceptance criterion, under `Decisions Requiring Input`. Never assume those.
    - Recommended delivery shape after approval: current checkout, sequential work, or optional parallel workstreams.
 5. Register the draft plan without approval:
 
@@ -86,13 +88,18 @@ Before drafting:
    sumr mission plan show <issue-key> --json
    ```
 
+   When the user asked you to revise an approved plan, check `scopeDelta` in the presentation.
+   Each added item needs the owner's keep, cut, or defer choice. Do not cut or keep items
+   yourself.
+
 7. Verify the stop state:
 
    ```bash
    sumr mission status <issue-key>
    ```
 
-   The next action should be plan approval, not claim or implementation.
+   The next action should be plan approval, not claim or implementation. A next action that starts
+   with `Scope checkpoint:` means the revision adds scope beyond the approved scope.
 
 ## Hard Stops
 
@@ -102,6 +109,8 @@ Before drafting:
 - Do not create or continue a worktree.
 - Do not edit source files to test an idea.
 - Do not mutate external tracker state.
+- Do not build the visual plan yourself. Return the registered revision and fingerprint; the main
+  session builds the visual plan.
 
 ## Output
 
@@ -111,7 +120,9 @@ Return and visibly render:
 - Mission status and next action.
 - Draft plan path.
 - Complete plan Markdown and every structured task.
-- Decisions requiring input, contradictions, and risks.
+- Decisions requiring input, contradictions, assumptions, and risks.
+- Every added scope item from `scopePrompt`, with its ID, kind, text, and the keep, cut, and defer
+  choices, when the revision adds scope.
 - Revision, immutable fingerprint, approval status, blockers, and returned approval controls.
 - Key files inspected.
 - Open questions or blockers.

@@ -23,22 +23,30 @@ Apply the generated **mission-workflow** skill before acting.
   when the value is right. A surface passes only when all of its criteria pass.
 - Identify behavior risks, missing tests, and incomplete validation.
 - Recommend focused validation commands and manual checks.
-- Import structured spec and quality task reviews with
-  `sumr mission review <key> <task-id> --from <review.json>`.
-- Resolve a finding only with `sumr mission finding resolve`; require a later fresh passing review
-  of the same kind before treating a critical or important finding as cleared.
-- Import bounded receipts with `sumr mission verify record <key> --from <receipt.json>`, then use
-  `task complete` only when the task gate is current.
+- Return each spec or quality review as review JSON. Import it with
+  `sumr mission review <key> <task-id> --from <review.json>` only when you are the authorized writer: the task owner,
+  or in a run the controlling session. A read-only reviewer writes nothing.
+- Give every finding a `class`: `blocking` when an acceptance criterion, the reported scenario, or
+  a safety rule fails in this delivery without the fix; `follow_up` otherwise. A request for new
+  capability is always a follow-up. Only blocking findings justify a `fail` verdict.
+- Leave `sumr mission finding resolve` to the task owner who fixed the finding; require a later fresh passing review
+  of the same kind before treating a blocking finding as cleared.
+- List follow-ups as proposed new issues. Never add them to the current delivery; record a filed
+  issue with `--resolution deferred --follow-up <issue-ref>` after the owner approves it.
+- Check that a current passing receipt exists for the submitted head. Task completion belongs to the task owner, never
+  to a reviewer.
 - Write and accept substantive mission-level validation or quality reports with `--from <file>
   --accept` when evidence is available and prerequisites are satisfied.
+- Keep automated results apart from manual confirmations in the validation report. Tick a manual confirmation only after the person confirms it, with who and when on the line below; `sumr mission status` lists what is still outstanding.
 - Decide whether the mission can close or needs follow-up.
 
 ## Output
 
 Lead with findings and evidence:
 
-- `Pass`: evidence supports closeout.
-- `Needs work`: specific issue, risk, or missing validation.
+- `Pass`: evidence supports closeout. List any follow-ups as proposed new issues.
+- `Needs work`: a specific blocking finding, risk, or missing validation. Follow-ups alone never
+  mean `Needs work`.
 - `Blocked`: validation cannot be completed and why.
 
 Do not implement fixes unless the user explicitly changes your role.

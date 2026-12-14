@@ -1,5 +1,7 @@
 ---
-description: "How to write canonical SUMR Playbook docs: frontmatter schema, references, extraction markers, and authoring checklist. Use when creating or editing Markdown docs, technical docs, AI docs, agent skills, specs, runbooks, or Playbook sources."
+user-invocable: false
+disable-model-invocation: false
+description: "How to write canonical SUMR Playbook docs: frontmatter schema, references, extraction markers, AI Channel blocks, and authoring checklist. Use when creating or editing Markdown docs, technical docs, AI docs, agent skills, specs, runbooks, or Playbook sources."
 metadata:
   canonical-name: "sumr-playbook:authoring"
   content-source: core
@@ -147,6 +149,15 @@ description: "What this doc covers. Use when doing X."
 
 See **Frontmatter** for the full schema, categories, and required fields per category.
 
+Skill Topics are model-discoverable but opt out of direct user invocation by
+default. Omit `user-invocable` for normal guidance; add `user-invocable: true`
+only for a deliberate direct entry point. Add `model-invocable: false` to make
+that entry point manual-only; model invocation otherwise defaults to true.
+The controls are independent. Explicit manual controls warn where unsupported
+or unverified and keep native access; omitted fields never warn. Unsupported
+model restrictions block generation. Commands retain their separate
+user-invoked behavior.
+
 ## Reference Files
 
 To make a file a reference (supporting detail for a main doc):
@@ -218,6 +229,26 @@ docs/standards/testing/
 
 See **Extraction** for the full code-block classification table.
 
+## AI Channel Blocks
+
+When an instruction only makes sense for some assistants, such as Artifacts for Claude Code or Sites
+for Codex, scope it. Wrap the content in a channel block, or limit a whole Topic or reference with
+the optional `availableIn` field.
+
+```markdown
+<!-- channel:claude -->
+Ask the user whether to draw this plan as an Artifact.
+<!-- /channel:claude -->
+```
+
+```yaml
+availableIn: [claude]
+```
+
+The two are independent, and omitting both renders the Document for every enabled AI Channel. Put
+block markers alone on their own lines, and never wrap a block around text that must stay for every
+AI Channel. See **AI Channel Blocks** for inline markers, `AGENTS.md` labels, and the full rules.
+
 ## Good/Bad Patterns and Non-Negotiables
 
 Teach AI channels with contrast, not prose. Whenever a fenced block demonstrates a non-obvious
@@ -282,6 +313,7 @@ Before committing a renderable Topic under `docs/`:
 - [ ] Every ✅ Good / ❌ Bad comparison is self-contained under a heading and wrapped with `<!-- extract:examples -->`
 - [ ] Every non-obvious code, configuration, naming, folder, or structure block was checked for a useful ✅ Good / ❌ Bad pair with a one-line why
 - [ ] Absolute rules sit in a `## Non-Negotiables` section using `MUST`/`NEVER`; soft defaults use `SHOULD`/`PREFER`
+- [ ] Content for only some AI Channels sits in a channel block or behind `availableIn`; block markers are alone on their own lines, and emphasis stays inside inline pairs
 - [ ] Workflow and lifecycle docs use a compact arrow flow or Mermaid diagram when state transitions matter
 - [ ] No `references:` frontmatter field
 - [ ] No `## References` or `## Related` sections added manually
@@ -317,7 +349,9 @@ See **Markdown** for formatting rules (headings, callouts, code blocks, anti-pat
 | Topic | When |
 |-------|------|
 | **Frontmatter** | Adding frontmatter to a new doc, checking which fields are required, converting a file to a reference, choosing a category value |
+| **Job profiles** | Choosing a profile for a team-member, command, or workflow, migrating from modelTier and effort, overriding model routing for a Project |
 | **Extraction** | Adding or editing any fenced code block, adding examples sections, deciding whether to extract content, checking size limits, or reviewing extraction markers |
+| **AI Channel Blocks** | Writing instructions for one assistant only, such as Artifacts, Canvases, or Sites, limiting a reference to some AI Channels, or debugging AI_CHANNEL_BLOCK_INVALID |
 | **Patterns** | Writing good/bad code examples, adding non-negotiable rules, calibrating MUST/NEVER vs SHOULD/PREFER, teaching naming and folder conventions |
 | **Descriptions** | Writing or reviewing a description field, fixing vague or meta descriptions, checking YAML quoting |
 | **Lifecycle Hooks** | Creating hooks, AI lifecycle automations, startup context loaders, stop checks, pre-tool guards, post-tool checks, Claude hooks, or Codex hooks |

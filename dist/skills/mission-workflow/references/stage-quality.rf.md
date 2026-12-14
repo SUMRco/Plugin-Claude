@@ -10,6 +10,7 @@ sumr mission verify record <issue-key> --from task-receipt.json
 sumr mission review <issue-key> task-1 --from spec-review.json
 sumr mission review <issue-key> task-1 --from quality-review.json
 sumr mission finding resolve <issue-key> task-1 <finding-id> --resolution fixed --reason "Fixed and ready for re-review" --actor <actor>
+sumr mission finding resolve <issue-key> task-1 <finding-id> --resolution deferred --follow-up <issue-ref> --reason "Owner approved a follow-up issue" --actor <actor>
 sumr mission task complete <issue-key> task-1 --actor <actor>
 sumr mission report <issue-key> --type validation --from validation.md --accept
 sumr mission report <issue-key> --type quality --from quality.md --accept
@@ -20,9 +21,44 @@ Mission imports structured receipts; it does not execute their recorded commands
 command output. Task receipts may remain fresh when their implementation SHA is an ancestor of the
 integrated current HEAD. Whole-mission receipts must match the current HEAD exactly.
 
-A task needs current passing spec and quality reviews, a current passing task receipt, and no open
-critical or important finding before completion. Resolving a blocking finding appends history but
-does not pass the gate: import a later fresh passing review of the same kind to confirm it.
+A review names the base and head commits it judged, the plan hash and the submission, and counts only for that
+submission; a later submission needs a new review. A task needs current passing spec and quality reviews, a current passing task receipt, and no open
+blocking finding before completion. Resolving a blocking finding appends history but does not pass
+the gate: import a later fresh passing review of the same kind to confirm it.
+
+## Finding Classes
+
+Every review finding has a `class` as well as a `severity`. The class decides whether the finding
+belongs in this delivery:
+
+| Class | Meaning | Effect |
+| --- | --- | --- |
+| `blocking` | Without the fix, an acceptance criterion, the reported scenario, or a safety rule (correctness, data loss, auth, money, migration risk) fails in this delivery | Blocks `task complete` until resolved and re-reviewed |
+| `follow_up` | Real, but no current criterion or safety rule needs it in this delivery | Never blocks; listed as a proposed new issue |
+
+When a finding omits `class`, Mission derives it from severity: `critical` and `important` are
+`blocking`, `minor` is `follow_up`. Set it explicitly when scope and severity disagree. A serious
+defect outside the slice is `{"severity": "critical", "class": "follow_up", ...}`.
+
+- Only a blocking finding justifies a `fail` verdict. Mission rejects a `fail` review without one.
+  A review whose findings are all follow-ups is a `pass`, with the follow-ups listed.
+- A request for new capability ("also support X") is a follow-up, however serious. A reviewer who
+  believes it must block asks the owner instead: record the open decision with
+  `sumr mission block <issue-key> --reason "<decision needed>"`. The verdict does not decide scope.
+- `sumr mission status <issue-key>` lists open follow-ups as proposed new issues. Creating an issue
+  is an external write: list the proposals and create them only with the owner's approval, then
+  record the reference with `--resolution deferred --follow-up <issue-ref>`.
+- A deferred blocking finding leaves this delivery only through the owner's decision, and it still
+  needs a later fresh passing review of the same kind, like a fixed or dismissed one.
+- Apply the same rule when writing mission-level reports (Mission does not parse their findings): a
+  quality report whose findings are all follow-ups is `Clean`, with the follow-ups listed.
+  `Needs Attention` and `Blocked` need a blocking finding.
+
+A validation report keeps automated results apart from manual confirmations. When the accepted plan declares check kinds,
+the report template has `### Automated results` and `### Manual confirmations`. Record each automated result with its
+command. Tick a manual confirmation only after the person confirms it, and write who confirmed and when on the line below.
+`sumr mission status` lists the manual checks still outstanding. The decision brief (`sumr mission question brief`) collects waiting
+questions and assumptions, not manual checks, so `status` and the PR body stay the place for them.
 
 Validation should compare implementation against the issue, the approved plan, implementation evidence, and review findings.
 
@@ -34,3 +70,13 @@ validation before quality.
 A quality report records one explicit decision: `Clean`, `Needs Attention`, or `Blocked`. The report
 may be accepted as truthful evidence in any of those states, but only `Clean` passes the flow gate or
 permits remote PR creation.
+
+Devkit's stop gate is a separate contract: it takes the quality lead's decision, with the fingerprint of the net change, from
+`<git-dir>/sumr-quality/decision.json` and never reads the final message. It attests
+to the exact authored content at the end of an agent's turn. It never replaces a Mission quality report, and a Mission
+quality report never stands in for it.
+
+## Attribution
+
+The trace records who changes a Mission and with which model. Read any Mission from any directory and say who you are as
+"Reading Any Mission, and Saying Who You Are" in the workflow overview describes.

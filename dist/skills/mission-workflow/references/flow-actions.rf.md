@@ -17,6 +17,9 @@ validation.report
 quality.gate
 pr.prepare
 pr.create
+pr.ready
+branch.cleanup
+cleanup.inventory
 mission.close
 ```
 
@@ -36,23 +39,87 @@ Plan and mission-level report files begin as drafts. Only substantive accepted e
 `plan.approve`, validation, or quality actions. Record mission-level report evidence with
 `--from <file> --accept`; do not accept generated placeholder templates.
 
-`plan.approve` initializes ordered task records from exact, contiguous `### Task N: Title`
+`context.research` completes when the `research` mission report is accepted; the report holds source-backed findings and is
+written only to Mission evidence. `plan.approve` may use `approve --grant <grant-id>` only for a re-approval an active autonomy grant covers (see `sumr mission autonomy show`); it initializes ordered task records from exact, contiguous `### Task N: Title`
 headings. `tasks.execute` completes only after every task has a submitted implementation.
 `tasks.review` completes only after every task passes spec review, quality review, verification,
 and blocking-finding gates and is marked done. Use `task`, `verify`, `review`, and `finding`
 commands for these facts.
+
+A task blocker whose evidence is `question:<id>` waits on that question: read it with `sumr mission question show <id>`. The task owner
+unblocks the task after the question is answered or withdrawn; answering never does.
 
 Only a `Clean` accepted quality decision completes `quality.gate`. `Needs Attention` and `Blocked`
 remain truthful evidence but do not permit progression to remote PR creation.
 
 `branch.check` must confirm the implementation branch before claim or PR work. Use any stored Mission branch or claim branch as the default branch. If the current checkout differs, switch to the stored branch or ask before intentionally reclaiming the Mission. Check local and remote branches and open PRs for the issue key when those tools are available.
 
+`pr.ready` runs after `pr.create` and before `branch.cleanup` in the `standard-delivery` and
+`full-delivery` presets, with `manual` advance. It is done when the latest status Mission recorded
+with `sumr mission pr status <issue-key>` is `ready`, is for this mission's pull request, is at the
+head the pull request has now, and no blocking review finding of the mission is open. A fix recorded
+earlier must also still be part of that head, which a rebase or a reset can undo. On the mission's
+branch the head is the checkout's HEAD, so a commit made after the last status makes it stale;
+anywhere else, such as the target branch after a merge, it is the last head Mission recorded for
+the branch. Until the step is done, keep running `pr status`, fix what it names, push once the person approves (or under an active autonomy grant that covers `pr_feedback_push`, naming its id in `pr feedback resolve --reason`), run `pr status` again, and resolve
+findings with `pr feedback` (see the pull request stage). `finish pr_created`, `finish merged`,
+`close`, and `branch.cleanup` refuse until then and say what is missing. What is being recorded
+decides: `abandoned`, `handoff_required`, and `branch_kept` are not held, and a mission that was
+handed off is held when it records `pr_created` or `merged`.
+
+Only a flow that has the step is held. `basic` and `planning-only` have none, a mission started
+before the step existed keeps the flow it recorded, and a `sumr.yaml` that lists explicit `steps`
+keeps exactly those steps, so a list written before the step existed, `flow use` included, needs
+`- uses: pr.ready` added (`flow use` writes the step now).
+A new mission leaves the step off when a pull request status can never be read for it: the provider
+has no status read yet, the origin matches no provider, or the origin is not on the provider's own host
+(a self-hosted or enterprise host, an SSH host alias). It is left off also when `steps` lists it, because
+it could never pass there. A repository with no origin yet is held. The step is decided when the mission
+is created: a mission created with no origin keeps it, and if the origin later turns out to be one whose
+status cannot be read, only an `abandoned` finish gets out.
+
+`branch.cleanup` runs after `pr.ready` and before `mission.close` in the `standard-delivery` and
+`full-delivery` presets, with `human` advance. When the flow has `pr.ready`, the cleanup preview
+adds a `pull_request_ready` check that fails until the pull request is ready. It removes a branch only after the pull request is
+merged and its deployment succeeded; see `sumr mission cleanup <issue-key>` in the closeout stage.
+Run it without `--yes` to preview. A completed cleanup record, or a `branch_kept` finish disposition,
+completes the step. A `partial` run, which leaves an action for the human, does not. Missions keep the flow they recorded, so a mission started before this action
+existed has no `branch.cleanup` step. Providers that cannot report merged pull requests and
+workflow runs block the step and print manual instructions.
+
+`cleanup.inventory` runs after `branch.cleanup` and before `mission.close` in the `standard-delivery` and
+`full-delivery` presets, with `human` advance. `sumr mission cleanup <issue-key> --inventory` previews what the
+Mission left behind, every item checked, with a fingerprint: its Mission-owned worktree, its local branches that
+nothing else holds, the drive attempt folders of runs that ended, and abandoned staging files in the Mission store.
+Run again with `--yes --fingerprint <fingerprint>` to remove what is still checked; `--keep <ids>` leaves items
+alone and `--keep-all` keeps everything, which is a recorded decision too. Nothing is forced: a worktree with changes, a
+branch git does not consider merged, and an attempt folder whose run is open or not known to have ended are skipped
+with the reason. A selected item that was skipped or failed leaves the record incomplete, so the step stays open and
+the command exits 1 until a later run removes it or the owner keeps it. A fully removed or kept-all record completes the
+step. Missions keep the flow they recorded, so a mission started before this action existed has no
+`cleanup.inventory` step.
+
 Do not skip directly to implementation when `plan.approve` is pending. A remote PR requires every
-accepted evidence item enabled by the flow; preview remains local and safe.
+accepted evidence item enabled by the flow and accepted `Clean` quality in every flow, including one
+without `quality.gate`; preview remains local and safe.
 
 For every non-abandoned close, `mission.close` requires accepted `Clean` quality regardless of flow
 configuration, plus whole-mission validation. It also requires exact-HEAD Mission verification
-and a terminal `finish` disposition. Disabling or omitting `quality.gate` does not weaken this
+and a terminal `finish` disposition. When the flow enables `branch.cleanup`, close also requires
+that step unless the disposition is `branch_kept`, when it enables `cleanup.inventory`, close requires that step, and when it enables `pr.ready`, close requires that
+step too, except for an `abandoned` disposition. Disabling or omitting `quality.gate` does not weaken this
 invariant. There is no force bypass.
+
+A Mission on `basic` or a custom flow without `quality.gate` therefore records quality before remote PR
+creation or close: run `sumr mission report <issue-key> --type quality --from quality.md --accept` with a
+`Clean` decision. When that report is missing, `sumr mission next` names it before the PR preview, PR
+creation, and close. Record it before preparing the preview, from the claimed branch: recording a report
+clears an accepted preview and any recorded pull request.
+
+A custom-flow Mission that created its pull request without quality before this rule must record quality,
+which clears the recorded pull request. Once that pull request is merged, and while its branch still exists,
+a reviewed preview and `pr --create` re-record it from the provider. Mission does not re-record a pull request
+that is still open, or one whose branch was already cleaned up: until it can, such a Mission closes only with
+an `abandoned` disposition that explains why. The remote pull request itself is unaffected.
 
 Use `sumr mission next` as the source of truth for the next action.

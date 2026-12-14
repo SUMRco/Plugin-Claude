@@ -11,11 +11,28 @@ sumr mission claim <issue-key> --agent <actor> --workspace-owner <owner> --confi
 
 `sumr mission status` is the branch authority for an existing Mission. If it already records a Mission branch or claim branch, switch to that branch before editing or explicitly ask whether to reclaim the Mission on a different branch. Do not create a second issue branch silently. If the recorded branch contains unrelated work, stop and propose cleanup, splitting, or intentional reclaiming before implementation.
 
-Pass `--confirm-branch` only after the configured `ask` or `human` branch gate is explicitly resolved.
+Pass `--confirm-branch` only after the configured `ask` or `human` branch gate is explicitly resolved. Resolve it once
+per Mission: a plan revision keeps the recorded branch, and a claim on that branch or in the Mission's own workspace on its own
+branch needs no flag.
 Set `--workspace-owner` explicitly to `user`, `mission`, `platform`, or `external`; a path or Git
 worktree shape never proves ownership.
 
-Use the current checkout by default for small single-agent work. Ask before creating a worktree for parallel, risky, or long-running work.
+A claim stays live until the Mission closes; it never expires. `claim` refuses to replace a claim held
+by another agent, on another branch, or in another checkout, and names the holder. Coordinate with
+that agent first. Take the claim over only deliberately, with `--force --reason <text>`: the claim it
+replaced, the new holder, and the reason are appended to `claimTakeovers`. Re-claiming as the same
+agent on the same branch in the same checkout needs no flag.
+
+Use the current checkout by default for small single-agent work. An approved plan needs no worktree question: use the
+delivery shape the plan recommends. When the plan calls for a Mission workspace and an active autonomy grant covers
+`workspace_creation`, create it without asking: `sumr mission workspace create <issue-key> --grant <grant-id>`; without a
+grant, preview and ask. Under `reversible_decisions`, assume a reversible decision instead of asking and record it under an
+`Assumptions` heading in the task submission, naming the grant id; never assume money, security, an irreversible or external
+write, an owner-only action or an acceptance criterion.
+
+Park the Mission, not the goal: when this Mission waits on a person (a blocker, a human gate, a scope checkpoint), record
+it and continue with other ready work in the goal you were given. Use `sumr mission next --for agent --agent <actor>` to find it, and end a
+turn only when none remains. A worker that holds one Mission reports the wait to its controller instead.
 
 Work through the accepted-plan ledger one task at a time:
 
@@ -26,7 +43,10 @@ sumr mission task submit <issue-key> task-1 --from task-1.md --actor <actor>
 ```
 
 Only one task may be active. `task block` records a classified reason and `task unblock` resumes the
-recorded phase. Submission requires the recorded workspace, clean Git state, current full SHA, and
+recorded phase. `task block` and `mission block` also take `--owner <name>` (who resolves the
+blocker) and `--ask <who>` (a login, or one line naming the person or team that can answer);
+`status`, `task show`, and the next action name them, for example
+`Resolve blocker (owner codex, ask @pat): <reason>`. Submission requires the recorded workspace, clean Git state, current full SHA, and
 a bounded implementation artifact; it moves the task to review. Task completion happens only after
 the review and verification gates described in the quality stage.
 
@@ -34,9 +54,150 @@ If a worktree was used, record path, branch, target branch, changed files, confl
 status. Workspace provenance is protective evidence, not permission for Mission to switch branches,
 delete files, remove a worktree, merge, or push.
 
+## The Task Loop
+
+Each task runs its own loop before the next one starts:
+
+1. `task start`.
+2. Implement, then commit. Run the narrow checks that cover the change while you work.
+3. `task submit` with the implementation evidence.
+4. Run the full checks the plan names on the committed head, and record the verification receipt for it.
+5. Get independent spec and quality reviews.
+6. Fix every blocking finding in a new commit, then `task submit` and record a receipt for it again; record
+   `finding resolve`, and get fresh passing reviews of the same kinds.
+7. `task complete`.
+
+Run the task's automated checks yourself before you record the receipt. Never stop mid-flow to ask the owner for a manual
+check: continue with the next task and leave manual checks for the one late list, which `sumr mission status` and the PR
+body show.
+
+The flow steps `tasks.execute` and `tasks.review` are aggregates; `resources/flow-actions.rf.md` says when each completes.
+They never replace the loop above.
+
+| Role | Does | Never |
+| --- | --- | --- |
+| Task owner: the claimant, or in a run the worker holding the lease | implements, submits, records the verification receipt, resolves findings, completes the task | approves its own plan or reviews its own work |
+| Reviewer | reads the change and returns review JSON | imports it, resolves a finding, or completes a task |
+| Authorized writer: the owner, or in a run the controlling session | imports the reviews the reviewers returned | writes a review it did not receive |
+
+## Park the decision, never the goal
+
+A decision you would stop for becomes a question; you keep working. A question never ends your turn while ready work exists.
+
+- A reversible choice: record it and carry on with your recommendation.
+
+  ```bash
+  sumr mission question ask <issue-key> --topic "Idempotency key format" --question "Which format should the key use?" \
+    --mode assume --risk reversible --option "UUID" --option "Hash of the request" --recommend 1
+  ```
+
+- Money, security, an irreversible change, an external write, an owner-only action, or an acceptance criterion: park only the
+  task that depends on the answer, then continue with other ready work from `sumr mission next --for agent`.
+
+  ```bash
+  sumr mission question ask <issue-key> --topic "Refund policy" --question "Refund or credit?" \
+    --mode park --risk money --task <task-id> --answer-from "<who answers>"
+  ```
+
+  Mission blocks that task with the evidence reference `question:<id>`. A parked task holds its own Mission's later tasks,
+  because tasks stay sequential; every other Mission continues.
+- Choose a specific topic, so asking it again returns the same question or its recorded answer. When `ask` returns an answer,
+  use it. Never put credentials, tokens or secrets in a question.
+- The classes `money`, `security`, `irreversible`, `external_write`, `owner_only` and `acceptance_criteria` can never be
+  assumed, and `--risk` is always required. Do not stretch `reversible` to avoid parking.
+- When a parked question is answered or withdrawn, the task owner unblocks the task (`sumr mission task unblock`) and applies the
+  answer. An answer that overrides an assumption is applied with `sumr mission task reopen`. Answering never does either.
+- A Mission holds at most 10 unresolved questions. At the cap, publish the decision brief
+  (`resources/decision-brief.rf.md`) and move on to other work.
+
+## Hand Off a Submitted or Completed Task
+
+Use `task transfer` only for a submitted REVIEW or completed DONE task with a recorded owner and
+submitted evidence, in the Mission's recorded repository/workspace. Another active task prevents
+the transfer. It does not transfer a pending, in-progress or blocked task, reclaim the Mission, transfer a worker lease,
+or grant control of a run, and a process that carries a worker's lease is refused it. Do not impersonate an old actor or edit the ledger to evade those controls.
+
+The authenticated identity must satisfy the
+[task-transfer authorization policy](../../mission-task-transfer-authorization/SKILL.md) at preview and again during apply.
+A task actor label is attribution, not authorization. Missing authentication, unavailable permission
+lookups, or insufficient permission refuse the operation without changing ownership.
+
+Preview in the recorded workspace, then approve exactly the returned fingerprint:
+
+```bash
+sumr mission task transfer <issue-key> task-1 --to <successor> --reason "Corrective QA handoff" --json
+sumr mission task transfer <issue-key> task-1 --to <successor> --reason "Corrective QA handoff" --yes --fingerprint <sha256>
+```
+
+Review the source/target actors and branches, Mission/task, repository/workspace, current HEAD,
+accepted plan revision, task/evidence state, authorizer and the repository its permission was read
+on, reason and consequences. These facts bind the fingerprint. A changed reason, identity, permission,
+authorization repository, task state, evidence, plan, workspace or Git context invalidates approval; obtain and review a new preview rather than reusing an old fingerprint.
+
+Apply atomically changes the task claim's actor/branch and appends an ownership-transfer event.
+It preserves the task phase, task IDs, accepted plans, workspace provenance, submissions, reviews and receipts.
+Historical evidence is not rewritten or made current by transfer. A duplicate or concurrent attempt
+cannot append another event with the same approved context. Transfer creates no verification,
+review, downstream acceptance, merge approval or release permission.
+
+After transfer, the successor can inspect the task. A DONE task must be reopened for corrective work:
+
+```bash
+sumr mission task show <issue-key> task-1 --json
+sumr mission task reopen <issue-key> task-1 --actor <successor>
+```
+
+Reopen preserves prior evidence as stale history and requires a new submission, verification and
+independent reviews. It still enforces the workspace, task order and other ownership/run controls;
+task transfer alone does not satisfy them.
+
+A submitted REVIEW task stays in REVIEW; do not reopen it. The successor can resubmit through
+the normal command once the worktree is clean:
+
+```bash
+sumr mission task submit <issue-key> task-1 --actor <successor> --from <implementation-artifact>
+```
+
+The old owner cannot submit or complete the transferred task. A changed submission requires
+current verification and independent reviews; historical reviews and receipts remain recorded
+but cannot satisfy the new submission's gates. Transfer itself does not make stale evidence fresh.
+The Mission-level claim stays unchanged. Outside a controlled run, the successor uses its own
+task actor for submission and the normal `verify record` command for evidence; it does not need
+to reclaim the Mission or impersonate the prior Mission owner. Existing run fences still apply.
+
+If an attempt is interrupted or its outcome is uncertain, inspect `task show` and its transfer
+history first. If the transfer committed, do not repeat it; continue under the recorded successor.
+If it did not commit, inspect a fresh preview before retrying. A held or abandoned lock is not
+permission to delete it: first establish that its writer has stopped and follow the documented
+lock-recovery procedure. Never repair ownership or history by editing private state.
+
+## Test-Driven Slices
+
+Work one behavior at a time. Write a test that fails for the right reason, make it pass, then refactor. Assert expected
+values derived independently of the code, at the smallest real boundary that proves the behavior; the Devkit testing
+standard decides that boundary.
+
+## Debugging
+
+Before changing code for a bug:
+
+1. Build a reproduction that fails on demand: the exact command and the smallest input.
+2. List ranked hypotheses that a probe can falsify.
+3. Probe one variable at a time.
+4. Fix it, and show the same reproduction failing before and passing after.
+5. Remove debug output and probes.
+
+Never instrument production or put load on shared systems without approval. When no reproduction is possible, say so
+and record what was tried.
+
 ## Worktree Merge-Back Contract
 
 - Worktrees are optional. The default implementation path is the current checkout.
 - Use a worktree only when parallel work or branch isolation is worth the merge overhead.
 - Before marking delivery complete, confirm the worktree changes are merged or intentionally abandoned.
 - Do not close a mission while the only copy of the work is hidden in a worktree.
+
+## Attribution
+
+The trace records who changes a Mission and with which model. Read any Mission from any directory and say who you are as
+"Reading Any Mission, and Saying Who You Are" in the workflow overview describes.

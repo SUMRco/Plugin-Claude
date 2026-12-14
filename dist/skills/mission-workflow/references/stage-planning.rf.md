@@ -2,18 +2,33 @@
 
 # Mission Planning Stage
 
-Create reviewable plans before implementation:
+Create reviewable plans before implementation. Write the draft outside the checkout (for example in a
+temporary directory), so it never counts as authored code or scope:
 
 ```bash
-sumr mission plan <issue-key> --from plan.md
+sumr mission plan <issue-key> --from /tmp/<issue-key>.plan.md
 sumr mission plan show <issue-key> --json
 sumr mission approve <issue-key> --revision <revision> --fingerprint <sha256>
 ```
 
 Plans are drafts until accepted. Acceptance rejects placeholder or incomplete content. Run the
-separate bound approval command only after the user or trusted automation has explicitly approved
-the exact presented revision and fingerprint. Never ask for approval from a status summary or plan
+separate bound approval command only after the user, or trusted automation (an active autonomy grant, see
+`sumr mission autonomy show` and the safety boundaries), has explicitly approved the exact presented revision and
+fingerprint. `approve --grant <grant-id>` is allowed only for a revision that adds and removes no scope item against the
+approved scope, for a Mission that already had an approved plan, before any of its tasks has started, and outside any batch
+that still needs it; it asks `gh` nothing and records the approver as the grant. A grant compares only the task headings and
+the list items under Scope and Acceptance Criteria, and it refuses any revision that is not plain Markdown it can read
+exactly (code fences, HTML, quotes, tables, setext underlines, extra headings, non-ASCII spaces and the like), so the owner
+approves those revisions. Never ask for approval from a status summary or plan
 path alone.
+
+`approve` records who approved as the verified login of the authenticated `gh` session
+(`plan.acceptedBy`, with `plan.approver.source: github`). When `gh` reports no login the approval is
+refused and nothing is written: ask the person to run `gh auth login`. Pass
+`--unverified-approver <name>` only when the person tells you to record the approval without a
+verified identity; it is stored as `approver.source: unverified`. The login names the account whose
+session ran the command, so an agent using the owner's session records the owner's login: wait for the
+person's approval before you run it.
 
 Before asking the user to approve, run `plan show --json` and render all of these fields in the
 conversation or native approval surface:
@@ -22,17 +37,24 @@ conversation or native approval surface:
 2. Full plan Markdown, without summarizing away task detail.
 3. Every structured task.
 4. Every decision requiring input and contradiction.
-5. Every risk.
-6. Revision and immutable plan fingerprint.
-7. Approval status and blockers.
-8. The returned approval controls.
+5. Every assumption.
+6. Every risk.
+7. Revision and immutable plan fingerprint.
+8. Approval status and blockers.
+9. The returned approval controls.
 
 Do not present an approval control when `approval.eligible` is false. Unresolved product decisions
 and contradictions block approval; resolve them and register a revised plan first. Clients must use
 the command and argument array returned in `approvalPrompt.controls`, rather than reconstructing an
 unbound approval command. Discover all draft plans in the current repository with
-`sumr mission approvals pending --json`; render each complete presentation and approve selections
-individually because multi-Mission writes are not group-atomic.
+`sumr mission approvals pending --json`; render each complete presentation.
+
+For several plans in one sitting, after the person chooses, write their exact revisions, fingerprints and kept scope into a
+manifest outside the checkout (`{"version":1,"entries":[{"mission","revision","fingerprint","keepScope"?}]}`, at most 50 entries) and
+run `sumr mission approve --manifest <file>` once. Each entry is checked and written on its own and reported, so an interruption
+leaves the earlier entries approved; run the same manifest again and they report `already_approved`. Write only the plans the person
+approved, with exactly what they saw: a manifest is the person's act, not a shortcut around the presentation, and approvals are not
+group-atomic.
 
 An implementation plan must contain one or more top-level headings outside code fences and block
 quotes in this exact form:
@@ -53,6 +75,10 @@ Plans record unresolved review material as list items under explicit headings:
 
 - Which compatibility behavior should be retained?
 
+## Assumptions
+
+- Dates use the account time zone; changing it later is a one-line change.
+
 ## Contradictions
 
 - The acceptance criterion conflicts with a later comment.
@@ -62,6 +88,138 @@ Plans record unresolved review material as list items under explicit headings:
 - Existing automation may require migration.
 ```
 
-Use `None.` when a section has no entries. Checked decision items are treated as resolved.
+Use `None.` when a section has no entries. Checked decision items are treated as resolved. Assumptions are listed, never
+blocking: the heading must start with `Assumptions`, and bulleted or numbered items count.
+
+## Automated and Manual Checks
+
+Say which checks an agent runs and which only a person can do. Put `### Automated checks` and `### Manual checks`
+subsections, written as list items, inside each `### Task N` and inside the Validation section (a level 1 or 2 heading named
+`Validation`, `Verification` or `Testing`):
+
+```markdown
+### Task 2: Add the export button
+
+### Automated checks
+
+- `bun test tests/export.test.ts`
+
+### Manual checks
+
+- Sign in to staging and click Export.
+```
+
+- Mission-level checks go under that Validation section only; a differently named section, such as `## Test plan`, is ignored.
+- Both subsections are optional, and `None.` marks an empty list. A plan without them registers and approves as before.
+- A manual check is one only a person can do: a sign-in, a physical device, a page behind the owner's account, or a
+  product judgment. Anything an agent can run is an automated check.
+- Manual checks never block approval and never count as scope. `plan show` lists every task's checks and the
+  Mission-level ones.
+
+## Discovery and Design
+
+Spend discovery in proportion to risk:
+
+- **A small, well-understood change.** Read the issue and the code it touches. The plan needs no design section.
+- **A new contract, a migration, a security boundary, or a cross-cutting change.** Add a short `## Design` section. It
+  compares the real alternatives (interface, data, failure behavior, and what removing it later would cost), then names
+  the choice and why.
+- **A question that running code answers faster than discussion.** Planning edits no source and creates no workspace, so
+  propose the prototype as the plan's first task. It answers exactly that question in an owned workspace during delivery,
+  with no real external writes, and its answer is recorded in the Mission. Adopting the prototype's code needs the same
+  tests as any other code.
+
+Look facts up before asking. Ask the user only what research cannot answer, group independent questions, and give a
+recommendation with each.
+
+Sort each open question before you write it down:
+
+- **A reversible choice goes under `## Assumptions`**, with the default you will take. The owner sees it in `plan show` and
+  the PR body, and it never blocks approval. If the owner disagrees later, the choice is cheap to change.
+- **A question goes under `Decisions Requiring Input` only when the answer is not reversible or touches money, security,
+  an external or irreversible write, an owner-only action, or an acceptance criterion.** These are never assumed.
+- A question only someone outside the session can answer becomes a blocker that names who can answer it, and nothing is
+  sent to them without approval. Park that Mission and move to other ready work, as the park rule in the overview says; do not stop the whole goal.
+
+Put new domain terms in `docs/domain`, and record a costly or surprising trade-off in the architecture decisions; never
+start a second glossary. Architecture friction found along the way is a risk with its evidence, not an unplanned
+refactor.
+
+## Slicing and Dependencies
+
+Each `### Task N` is a vertical slice: one verifiable behavior, end to end, with its own checks, rather than one layer.
+Order the tasks so each builds on finished ones, and say what a task needs from earlier ones. A wide refactor that
+cannot be sliced is allowed when the plan says why and ends with an integration check.
+
+When work spans several Missions, keep each Mission's tasks sequential and put the dependencies between Missions in a
+batch (`tasks_done`, `pr_created`, or `pr_merged`), not in prose. State them as a `## Mission Dependencies` list, one item per
+Mission this one waits for, with the Mission's issue key as the item's first code span and the condition it must reach. Write each item at the start of the line:
+only top-level items count, so a nested note can cite another Mission without making it a dependency.
+
+```markdown
+## Mission Dependencies
+
+- `SMR-12` has its pull request created (`pr_created`).
+- `SMR-14` is merged.
+```
+
+Write the condition as one of the tokens `tasks_done`, `pr_created` or `pr_merged`; an item that names none means `pr_merged`. The list takes effect only in a batch: `sumr mission batch propose` reads it
+from the accepted plan and turns it into the batch's dependencies, and Missions whose plans name a common file (a code span with
+a path) share a concurrency group. Creating tracker issues for slices is an external write and needs approval.
+
+## Visual plan
+
+When this session has the Artifact tool, ask the user once per session, before drafting the first plan,
+whether they want the plan as a visual Artifact too, and reuse the answer for later Missions. If they say yes, follow the [Visual Plan](visual-plan.rf.md)
+reference after registering the plan and before the approval presentation.
+
+## Decisions met during delivery
+
+Decisions that come up during delivery go to the question queue (`sumr mission question ask`), never to a stop; see the delivery
+stage. Only decisions that change the plan's scope or acceptance criteria return here, as a plan revision.
+
+## Scope checkpoint on plan revisions
+
+The first approval records the plan's scope as the Mission's baseline (`scope.baseline`). Scope
+items are task headings and bulleted or numbered list items under these exact headings and their
+sub-headings: `Acceptance Criteria`, `Scope`, `In Scope`, or `Scope Items`. Prose, table rows, and
+bold labels are not read, so write scope and acceptance criteria as list items under those headings.
+A task heading or an `Out of Scope` or `Non-goals` heading ends the section, and its items never
+count. Mission compares items by kind and text, ignoring case, spacing, and trailing punctuation.
+
+When a later revision adds items that are neither in the baseline nor kept by the owner at an
+earlier checkpoint, registration records them in `plan.scopeDelta`. A Mission approved before
+baselines existed gets its baseline from the accepted plan file at the next registration. If that
+file is missing or no longer matches its approved fingerprint, the baseline is `unverified` and has
+no items, so every item of the revision goes to the owner.
+
+While a delta is pending, the next action is a scope checkpoint that needs the owner, whatever the
+`plan.approve` step's `advance` setting. An autonomy grant never approves it, and neither does any other automation;
+Mission cannot tell an agent from the owner, so this rule is yours to keep. `plan show --json`
+then returns `scopeDelta`, `approval.ownerRequired: true`, and a `scopePrompt` that lists every
+added item with keep, cut, and defer choices. Render that list, and ask the owner to choose for
+every item:
+
+- **Keep**: the item stays in this plan.
+- **Cut**: remove the item from the plan and register the revised plan.
+- **Defer**: move the item under `Out of Scope` with a proposed follow-up issue, then register the
+  revised plan.
+
+Approval must list every added item:
+
+```bash
+sumr mission approve <issue-key> --revision <revision> --fingerprint <sha256> --keep-scope <id,...>
+```
+
+Approval without `--keep-scope`, or with any added item missing from it, is refused, so a cut or
+deferred item always means a revised plan. The returned approval control keeps every added item;
+present it only after the owner has chosen to keep all of them. Approval records an append-only
+`scope.decisions` entry with `trigger: plan_revision`, the revision, the fingerprint, and the kept
+items. Kept items count as approved scope in later revisions.
 
 Planning-only flows stop after plan creation and do not claim work, create worktrees, edit code, or open PRs.
+
+## Attribution
+
+The trace records who changes a Mission and with which model. Read any Mission from any directory and say who you are as
+"Reading Any Mission, and Saying Who You Are" in the workflow overview describes.

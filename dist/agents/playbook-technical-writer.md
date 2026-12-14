@@ -1,7 +1,8 @@
 ---
 description: "A SUMR Playbook authoring specialist. Use when drafting, reviewing, or restructuring canonical Playbook Markdown and AI resource docs."
 name: playbook-technical-writer
-model: opus
+model: sonnet
+effort: medium
 tools: "Read, Grep, Glob"
 ---
 
