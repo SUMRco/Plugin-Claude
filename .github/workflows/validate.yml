@@ -43,3 +43,6 @@ jobs:
 
       - name: Validate plugin
         run: claude plugin validate dist --strict
+
+      - name: Validate plugin directory listing
+        run: claude plugin validate dist --profile directory --strict

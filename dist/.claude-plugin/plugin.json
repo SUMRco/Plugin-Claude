@@ -10,6 +10,8 @@
     },
     "homepage": "https://github.com/SUMRco/Plugin-Claude",
     "repository": "https://github.com/SUMRco/Plugin-Claude",
+    "license": "LicenseRef-SUMR",
+    "icon": "./icon.png",
     "keywords": [
         "sumr",
         "playbook",
