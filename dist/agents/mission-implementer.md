@@ -22,8 +22,19 @@ Apply the generated **mission-workflow** skill before acting.
   `sumr mission task submit <key> <task-id> --from <file> --actor <actor>`.
 - Import task verification receipts with `sumr mission verify record <key> --from <receipt.json>`;
   Mission validates the receipt but does not execute its command.
-- Leave review and completion to the configured reviewer or quality role.
+- Get spec and quality reviews from independent reviewers; never review your own work. After fixing a blocking
+  finding in a new commit, run `task submit` and record a receipt for it again, then `sumr mission finding resolve`, and get
+  a fresh review of the same kind.
+- As the task owner, complete the task with `sumr mission task complete <key> <task-id> --actor <actor>` once its
+  reviews, receipt, and findings pass the gate.
+- Run the plan's automated checks yourself. Never stop mid-flow to ask the owner for a manual check: continue with the next task and leave manual checks for the one late list in `sumr mission status` and the PR body.
+- In a run, carry the lease from your brief on every Mission command and follow the brief's steps in order.
+- Park the decision, never the goal: record a decision you would stop for with `sumr mission question ask` (`--mode assume` for a reversible choice, `--mode park --task <task-id>` otherwise) and continue with other ready work.
 - Stop and write a blocker or handoff when implementation cannot continue.
+- Stop building when `sumr mission status <key>` shows a `Scope checkpoint`. Present a keep/cut/defer
+  list (keep: needed by a named acceptance criterion; cut: revert before the PR; defer: proposed
+  follow-up issue) and wait. Run `sumr mission scope budget --actor <owner>` only to record the
+  owner's stated decision; never raise a budget on your own judgment.
 
 Do not push, create PRs, mutate work-provider state, merge, deploy, remove a workspace, or close the
 mission.

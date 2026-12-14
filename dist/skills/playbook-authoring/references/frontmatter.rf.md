@@ -45,32 +45,96 @@ not infer or rewrite categories.
 | `hook` | Compatibility alias for `lifecycle` | `event`, `target` | Hook script + channel binding |
 | `index` | Navigation/index Topic used for cross-references | — | Not generated |
 
-### Optional Fields for Any Category
+### Optional Skill Invocation
+
+Invocation has two independent, optional boolean controls:
+
+- `user-invocable`: **false when omitted**; true enables direct user invocation.
+- `model-invocable`: **true when omitted**; false disables automatic invocation.
+
+Omit both for ordinary background guidance. For a manual-only entry point:
+
+```yaml
+user-invocable: true # intentional direct entry point
+model-invocable: false # never select automatically
+```
+
+Both fields apply to main `topic`, `how-to`, `how-to:concept`, and `role`
+Topics. References and examples follow their owning skill; they cannot set an
+independent policy. Commands, team-members, workflows, lifecycle hooks, and
+indexes cannot set either field. Commands remain user-invoked by design.
+
+Only literal `true` and `false` are accepted. Quoted booleans, yes/no, numbers,
+empty/null values, collections, and duplicate declarations fail before any
+rendering or pruning, including for provider Resources. Skill invocation
+overrides in native channel blocks or `channels:` are rejected: author the
+intent once at the top level.
+
+| Assistant | Manual control | Model control |
+| --- | --- | --- |
+| Claude, Copilot, Cursor | `user-invocable` | `disable-model-invocation`, inverse of `model-invocable` |
+| Codex | Native manual access unchanged; explicit `user-invocable` warns | `policy.allow_implicit_invocation` in `agents/openai.yaml` |
+| OpenCode V2 | Native manual access unchanged; explicit `user-invocable` warns | `metadata.opencode/autoinvoke` |
+| Gemini CLI | Native manual access unchanged; explicit `user-invocable` warns | No verified equivalent; false blocks validation and sync |
+
+Cursor manual policy is documented for CLI; IDE enforcement is unverified.
+Unsupported or unverified manual controls warn only for skills that set
+`user-invocable`; an omitted field is the silent default. Unsupported model
+restrictions fail before rendering or pruning. Never substitute one axis for
+the other.
+
+Codex sidecars are generated only for an explicit model policy or an existing
+managed sidecar. Removing the source field resets a managed sidecar to true.
+Unmarked authored sidecars are preserved: an explicit policy that conflicts
+with one blocks sync rather than overwriting custom configuration. Update or
+relocate that configuration deliberately before generating the owned sidecar.
+
+Plain-name references and `**name**` need no changes. This is not a security
+boundary and does not guarantee a model will select the skill for every task.
+
+### Other Optional Fields
 
 | Field | Type | Purpose |
 |-------|------|---------|
 | `tags` | `string[]` | Freeform labels for human scanning only |
-| `modelTier` | `reasoning \| coding \| fast` | Model class for team-member/agent topics. Resolved to a concrete model per channel. |
-| `effort` | `low \| medium \| high` | Reasoning depth for team-member/agent topics. Channels that support effort emit their native knob. |
+| `profile` | one job profile | The single execution selector. Names the job a Topic owns; Playbook resolves the native model and effort per channel. See [Job Profiles](job-profiles.rf.md). |
+| `modelTier` | `reasoning \| coding \| fast` | **Deprecated; use `profile`.** Model class for team-member/agent topics. Resolved to a concrete model per channel. |
+| `effort` | `low \| medium \| high` | **Deprecated; use `profile`.** Reasoning depth for team-member/agent topics. Channels that support effort emit their native knob. |
 | `access` | `read-only \| write \| full` | Permission posture. Channels translate it into their sandbox, tool, or permission model. |
 | `tools` | `string[]` | Agnostic capability tokens (`read`, `edit`, `shell`, `web`, `todo`, `task`). Channels translate them into native tool names or permission keys. |
 | `nicknames` | `string[]` | Friendly display names for spawned team-member instances. Codex renders this as `nickname_candidates`; other channels ignore it until they expose an equivalent. |
+| `availableIn` | `string[]` | Optional. Limits a Topic or reference to the listed AI Channels, for example `[claude, cursor]`. Omit it to render for every enabled AI Channel; a missing field is never reported. An empty list or unknown id fails validation. See **AI Channel Blocks**. |
 | `channels` | object | Compatibility per-channel overrides. Prefer top-level native channel blocks in new docs. |
 | `target` | string | Output filename override (basename only, extension inferred) |
 
-### Agent Model + Tools Axes
+### Job Profile, Access, and Tools
 
-Declare intent once with the agnostic axes; each channel emits what it supports.
+Declare intent once; each channel emits what it documents.
 
 ```yaml
-modelTier: reasoning   # reasoning | coding | fast  → model class
-effort: high           # low | medium | high        → Codex model_reasoning_effort
+profile: review        # the job this Topic owns → native model and effort per channel
 access: read-only      # read-only | write | full   → channel-native permission posture
 tools: [read, web]     # read | edit | shell | web | todo | task  → channel-native tools/permissions
 nicknames: [Atlas, Delta, Echo] # friendly spawned-instance labels when supported
 ```
 
-Playbook maps `modelTier` to these Claude aliases by default:
+`profile` is the only execution selector. It applies to `team-member`,
+`command`, `workflow`, `topic`, `how-to`, and `how-to:concept` Topics; `hook`,
+`lifecycle`, `reference`, `role`, and `index` Topics reject it. Playbook emits
+a native model or effort only on an artifact surface its channel documents, and
+leaves the host or session setting alone everywhere else, so a profile never
+claims enforcement. [Job Profiles](job-profiles.rf.md) lists the vocabulary,
+the channel surfaces, and the Project overrides.
+
+A profile-authored Topic must not set `modelTier` or `effort`, and must not set
+`model` or an effort key in a native channel block; validation reports both as
+errors.
+
+#### Deprecated: `modelTier` and `effort`
+
+Existing Topics that set `modelTier` and `effort` keep working and validate with
+a deprecation warning. Migrate by replacing both with one `profile`. Playbook
+maps `modelTier` to these Claude aliases by default:
 
 | Tier | Claude |
 |------|--------|
@@ -96,9 +160,12 @@ sumr playbook config --model claude.reasoning=claude-fable-5,claude.coding=opus
 ```
 
 Model IDs remain AI Channel-native strings. Playbook supplies no default model
-mapping for other AI Channels, so configure the tiers that their generated
-profiles require. Codex still derives `model_reasoning_effort` from `effort`
-(or `modelTier`) and `sandbox_mode` from `access`.
+mapping for other AI Channels. For legacy Topics Codex still derives
+`model_reasoning_effort` from `effort` (or `modelTier`) and `sandbox_mode` from
+`access`. Resolution precedence for legacy Topics, highest first: a native AI
+Channel block in the Topic (for example, `codex.model`) → the `SUMR_MODEL_*`
+environment override → `playbook.models.{channel}.{tier}` in Project
+configuration → the AI Channel adapter default, when one exists.
 
 `tools` is transformed per channel, not copied as Claude names:
 
@@ -109,11 +176,6 @@ profiles require. Codex still derives `model_reasoning_effort` from `effort`
 | GitHub Copilot | `tools:` array with aliases such as `read`, `search`, `edit`, `web` |
 | OpenCode | `permission:` object with keys such as `read`, `grep`, `edit`, `bash`, `webfetch` |
 | Codex | no tool allowlist; `access` maps to `sandbox_mode` |
-
-Resolution precedence, highest first: a native AI Channel block in the Topic
-(for example, `codex.model`) → the `SUMR_MODEL_*` environment override →
-`playbook.models.<channel>.<tier>` in Project configuration → the AI Channel
-adapter default, when one exists.
 
 ## Native Channel Props
 
@@ -127,13 +189,12 @@ category: team-member
 name: codebase-reviewer
 title: Codebase Reviewer
 description: "Reviews code for correctness, security, behavior regressions, and missing tests."
-modelTier: reasoning
+profile: review
 nicknames: [Atlas, Delta, Echo]
 
 # Codex CLI agent profile options
 codex:
   sandbox_mode: read-only
-  model_reasoning_effort: high
 
 # Claude Code subagent options
 claude:

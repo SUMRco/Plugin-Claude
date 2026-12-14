@@ -1,4 +1,6 @@
 ---
+user-invocable: false
+disable-model-invocation: false
 description: "How Kontract profile values guide HTTP, async schema, and schema directory examples without changing generation. Use when configuring or reviewing guidance profiles and schema layout examples."
 metadata:
   canonical-name: "sumr-kontract:design-profile"

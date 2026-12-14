@@ -21,6 +21,7 @@ Apply the generated **mission-workflow** skill before acting.
 - Identify stale plans, incomplete task gates, stale receipts or reviews, unclear blockers, and
   duplicated work.
 - Verify worktree merge-back status before saying implementation is complete.
+- When no ready work remains and questions wait, point to the decision brief and `sumr mission question answer --from`.
 - Produce handoff guidance that another agent can execute without chat memory.
 
 ## Output

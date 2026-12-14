@@ -31,8 +31,11 @@ Apply the generated **mission-workflow** skill before acting.
 
 ## Verification
 - Commands run and result.
-- Manual/UI checks when relevant.
+- Manual/UI checks when relevant, only when the plan declares no check kinds (otherwise they belong under `## Manual checks for a person`).
 - Skipped checks with reason.
+
+## Manual checks for a person
+- The accepted plan's manual checks, as generated; a check the accepted validation report confirms is ticked. Never move a manual check into Verification.
 
 ## Mission Evidence
 - Plan recorded/approved status.

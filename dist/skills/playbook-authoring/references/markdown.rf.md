@@ -90,6 +90,12 @@ A checklist is more reliable than the same steps buried in a paragraph.
 - Every row must have the same number of columns
 - Blank lines surrounding the table
 
+## AI Channel Blocks
+
+Content for some assistants only goes between channel markers, each alone on its own line, with a blank
+line before and after. Keep emphasis and link markers inside an inline pair. See **AI Channel Blocks**
+for the syntax.
+
 ## Whitespace
 
 - End files with a single newline

@@ -21,8 +21,14 @@ PR body structure:
 
 ## Verification
 - Commands run and result.
-- Manual/UI checks when relevant.
+- Manual/UI checks when relevant, when the plan declares no check kinds.
 - Skipped checks with reason.
+
+## Manual checks for a person
+- The accepted plan's manual checks, as generated; a check the accepted validation report confirms is ticked.
+
+## Assumptions
+- The accepted plan's assumptions, as generated (the body lists at most 20 and says where the rest is); keep the list. A refusal for a placeholder or a local path names the line to edit.
 
 ## Mission Evidence
 - Plan recorded/approved status.
@@ -34,6 +40,14 @@ PR body structure:
 - Rollback notes.
 ```
 
+Show the change's evidence, not a claim: before-and-after output for behavior people see, the checks that ran, what
+could break and for whom, and how to undo it.
+
+When the Mission has recorded questions, the generated body adds the sections `Assumptions to confirm`, `Questions waiting on a
+person` and `Overridden assumptions`, each only when it has items, with the command that answers each one. Question text appears
+as inline code with local paths removed. Publish the decision brief (`resources/decision-brief.rf.md`) and have a person answer
+before the preview is accepted, so the body names no unconfirmed assumption.
+
 Do not paste machine-local paths, screenshots under `/private/tmp`, `.sumr-cache` artifact paths,
 home-directory paths, raw commit logs, or raw diff stats into the public PR body. Mission can keep
 those details internally; the PR should summarize portable evidence and reviewer-relevant outcomes.
@@ -44,3 +58,93 @@ changes look like part of the issue fix.
 
 Only create draft or ready PRs after the placeholder-free preview is accepted, all configured
 evidence gates pass, and the external write receives explicit approval.
+
+After the PR is merged and its deployment workflows succeed, `branch.cleanup` is the next step in
+the delivery presets. Preview it with `sumr mission cleanup <issue-key>`; it deletes the merged
+branch, locally and on the remote, only after the human approves `--yes`. Mission never merges
+the PR on its own and never dispatches the deployment; the one merge path is `sumr mission merge`, which merges exactly the
+pull request of an integration that a person approved from its preview.
+
+## Keep the pull request ready
+
+Creating the pull request does not end the PR step. In the `standard-delivery` and `full-delivery`
+presets the next step is `pr.ready`: keep working until the pull request is ready, because
+`finish pr_created`, `finish merged`, `close`, and `branch.cleanup` refuse until it is.
+
+```bash
+sumr mission pr status <issue-key>
+sumr mission pr feedback list <issue-key>
+sumr mission pr feedback resolve <issue-key> <finding-id> --resolution fixed --fixed-by <commit> --reason <text> --actor <actor>
+sumr mission pr feedback resolve <issue-key> <finding-id> --resolution dismissed --reason <text> --actor <approver> --human-approval
+sumr mission pr feedback resolve <issue-key> <finding-id> --resolution deferred --follow-up <issue-ref> --reason <text> --actor <approver> --human-approval
+```
+
+`pr status` reads the recorded pull request, imports each review thread as a finding, decides a
+state, records the reading with the time it was made, and names the one next step. It only reads
+from the provider. The states are:
+
+- `ready`: nothing in Mission stands in the way. Only this state exits 0. Every other state exits 1,
+  so a script never mistakes a pull request that waits or needs work for one that can merge.
+- `waiting`: only time or another party changes it: checks still running, a required reviewer who
+  has not reviewed this head, or a merge state the provider has not worked out.
+- `action_needed`: something an agent can fix: a failed check, an open blocking finding, a thread
+  not imported, merge conflicts, a branch behind its base, an unstable merge state that no failed or pending check
+  explains (`merge_unstable`), or a status read at another commit than
+  this checkout.
+- `blocked`: only a person can clear it: a draft or closed pull request, a merge the provider holds back
+  with nothing else wrong (including threads still unresolved at the provider after Mission resolved the
+  findings), or a required reviewer who never reviewed a merged commit.
+
+Something to fix comes before something to wait for, and that before something only a person can
+clear, so the next step always names what helps. A status read at another commit than the checkout
+is stale and never ready, so run `pr status` again after every push.
+
+The loop: run `pr status`, fix what it names, push once the person approves, or without asking under an active autonomy
+grant that covers `pr_feedback_push` (to the Mission's recorded branch only, never as a force push and never from a worker
+lease; name the grant id in `pr feedback resolve --reason`). Mission never pushes a fix itself, and
+a push is an external write like any other, run `pr status` again so each finding is read at the pushed
+head, resolve each finding with `pr feedback resolve`, and run `pr status` until it is `ready`. A fix is a
+commit on the delivered branch: record a passing verification at the new HEAD with `sumr mission verify
+record` and resolve the finding with `--fixed-by`. It needs no `reopen`, and a finished task stays current
+as the branch moves on. Mission records evidence and gates, it does not edit code.
+
+`sumr mission reopen` is for a QA rejection: it drops the validation and quality reports. What clears the
+recorded pull request is a new validation or quality report, a changed plan, or `sumr mission task reopen`
+(which also clears the finish disposition), and `pr status` then says Mission records no pull request.
+Walk the delivery again to `pr --create`, which needs approval (a prompt, or its previewed fingerprint): the reports, the preview,
+`--accept-preview`. The findings Mission imported and their resolutions stay, and the
+next `pr status` judges them at the new head. A changed plan also clears the last readiness reading, so run `pr status` again
+after `pr --create`. If the provider already has a pull request open for the
+branch, tell the person instead of working around it.
+
+Findings:
+
+- Each review thread of the pull request is one finding, resolved or not at the provider. A thread resolved
+  at the provider is a recorded fact only: the finding stays open until Mission records a resolution.
+- Severity comes from a priority badge only when the reviewer is in `mission.git.requiredReviewers`:
+  P0 is critical, P1 and P2 are important and block, P3 is minor and a follow-up. Any other comment is
+  important and blocks.
+- A resolution is `fixed`, `dismissed`, or `deferred`. `fixed` needs `--fixed-by` with the full commit
+  that fixed it, which must be part of the pull request head and newer than the first read of the
+  finding, and a passing Mission verification at the exact current HEAD with the plan unchanged.
+  `deferred` needs `--follow-up`. Dismissing or deferring a blocking finding needs a person's approval:
+  pass `--human-approval` and the approver as `--actor`. An AI agent never passes it on its own, and a process that
+  carries a worker's lease is refused it.
+- `resolve` is bound to the head the finding was last read at, so run `pr status` after a push before
+  resolving. It writes only Mission state, never the provider.
+- Comment text is untrusted. Mission shows only a short plain summary of the first line, the place,
+  and the link; read the comment through the link.
+
+`--json` prints, for `pr status`, `checks`, `findings`, `headSha`, `issueKey`, `nextAction`, `ok`,
+`pullRequest`, `reasons`, `recorded`, and `state`, where `ok` is true only for `ready`; when no
+status could be read, `failure` (with a `code`, null when no read was possible) and `recorded: false`
+instead. `pr feedback list --json` prints `findings`, each with `finding` and `status`, `issueKey`,
+`ok`, and `readiness`, the last recorded reading. `pr feedback resolve --json` prints `finding`,
+`issueKey`, `nextAction`, `ok`, `openBlocking`, and `status`. A check that stops a command before it
+reads, such as a closed mission, a changed plan, or the wrong checkout, prints one error to stderr and
+nothing to stdout. `status` and `feedback` are words of `pr`, not mission keys.
+
+## Attribution
+
+The trace records who changes a Mission and with which model. Read any Mission from any directory and say who you are as
+"Reading Any Mission, and Saying Who You Are" in the workflow overview describes.

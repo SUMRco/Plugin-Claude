@@ -11,6 +11,8 @@ mission:
   git:
     provider: <repository-provider>
     prMode: ask
+    requiredReviewers:
+      - chatgpt-codex-connector
   flow:
     preset: standard-delivery
     steps:
@@ -30,3 +32,274 @@ Transition policies:
 - `manual`: wait for a command, report, or user action to satisfy the step.
 
 When a mission starts, the active flow is snapshotted into mission state. Later YAML edits should not silently rewrite older missions.
+
+The `standard-delivery` and `full-delivery` presets advance `pr.prepare` with `auto`, because the PR preview is a local file; `pr.create` stays `human`. A `sumr.yaml` that lists explicit `steps`, including one written by `flow use` or `init`, keeps its own `advance` until you re-run `flow use` or edit the step.
+
+The `standard-delivery` and `full-delivery` presets end with `pr.ready` (`manual`) and then `branch.cleanup`
+(`human`) after `pr.create`, and `full-delivery` closes with `mission.close` after them. Missions already started keep the flow
+they recorded, and a `sumr.yaml` that lists explicit `steps` keeps exactly those steps. Add
+`- uses: branch.cleanup` with `advance: human` to opt in, or set `enabled: false` on it to skip the
+step for a repository whose provider cannot report merged pull requests and workflow runs.
+The same presets add `cleanup.inventory` (`human`) after `branch.cleanup`, before `mission.close`. Add
+`- uses: cleanup.inventory` with `advance: human` to an explicit `steps` list to opt in, or set `enabled: false` on it to skip it.
+Add `- uses: pr.ready` with `advance: manual` between `pr.create` and `branch.cleanup` in the same way
+to hold a mission to the pull request being ready. A repository configured with `flow use` before the
+step existed has an explicit list without it and needs the line added; `flow use` writes the step now. The step is left off when a pull request status can never be read
+for the repository (a provider with no status read yet, or an origin that is not on the provider's own host, such as a
+self-hosted or enterprise host or an SSH host alias), also when listed, and `flow show` shows it as the mission will have it.
+
+## Required reviewers
+
+`mission.git.requiredReviewers` lists at most 20 logins that must have reviewed the current pull
+request head before `pr status` says `ready`. Logins are compared without regard to letter case,
+and a bot's login may be written with or without its `[bot]` suffix. Until they have, it says
+`waiting`. A draft review, a dismissed one, and one of an older head do not count. The same list is
+the only one whose priority badges Mission believes: P0 is critical, P1 and P2 are important and
+block, P3 is minor and a follow-up. A comment with no badge, or a badge from anyone else, is
+important and blocks, so nobody can lower a finding by writing a badge in it. The default is empty,
+so nothing waits and every review comment blocks until it is resolved.
+
+## Issue Sync
+
+`mission.sync.maxAttachments` caps how many embedded images one `sumr mission sync` downloads, from 1 to 100;
+the default is 25. Every image over the cap is named in a warning with its URL, so nothing is dropped silently.
+
+A failed sync never blocks the Mission. It records `issueSync` (when it failed, why, the failure kind, and whether a
+plain retry can clear it), keeps the last good `issueContext` and marks it `staleSince`, and exits non-zero with a
+warning to retry `sumr mission sync <issue-key>`. Status then reads "using issue context fetched at <time>". A
+successful sync removes `issueSync` and the stale mark; it never clears a blocker a person set with
+`sumr mission block`. A `--from` file that is too short or holds a placeholder is rejected with a non-zero exit and
+changes nothing.
+
+Status names are compared ignoring case, accents, punctuation and spaces, so a board's `To Do!` matches a configured
+`To Do` or `todo`. An exact name still wins when a tracker offers both.
+
+## Tracker Status Transitions
+
+`sumr mission transition` moves a work item's status only when the Mission's own evidence justifies it, and only after
+a person approves the exact preview. Check `statusTransitions` in `sumr mission providers --json` first; a tracker
+without it stays manual. Map Mission's statuses to the tracker's own state names; an unmapped status is never
+proposed:
+
+```yaml
+mission:
+  tracker:
+    provider: <work-provider>
+    statuses:
+      ready: To Do                 # needs an approved plan
+      inProgress: In Progress      # needs a claimed Mission with a task in progress
+      review: In Review            # needs every started task submitted
+      done: Done                   # needs the Definition of Done below
+    doneWhen: tasks_done           # tasks_done (default), integrated, merged, or released
+```
+
+Credentials come from the environment, never from config, and provider-specific settings (a project board, a site
+URL) are described per provider in the provider reference. A Mission closed or abandoned without delivery never
+qualifies for done. `released` needs a release recorded on the release stage below.
+
+## Queue Labels
+
+`sumr mission backlog` lists a tracker's open work items, and `--queue agent|human|needs-info` keeps the items that
+carry one of three queue labels. Check `issueListing` in `sumr mission providers --json` first; a work provider
+without it cannot list, and `sumr mission start` starts one item at a time. Each key is optional, and the defaults
+need no configuration:
+
+```yaml
+mission:
+  tracker:
+    provider: <work-provider>
+    labels:
+      readyForAgent: ready-for-agent    # work an agent can plan and deliver
+      readyForHuman: ready-for-human    # work that needs a person
+      needsInfo: needs-info             # work waiting on an answer
+```
+
+`--queue` adds the configured label to any `--label` filters, and an item must carry every label. Mission only
+reads these labels: it never writes a label, so label changes are proposals for the owner.
+
+## Release Stages
+
+`sumr mission merge` and `sumr mission release` follow the repository's own push-triggered publish workflow. Check
+`pullRequestMerge` and `releaseObservation` in `sumr mission providers --json` first; a provider without them stays
+manual. List the stages in promotion order:
+
+```yaml
+mission:
+  release:
+    workflow: <publish-workflow-file>    # runs on every push to a stage branch
+    doneStage: prod                      # completes a Definition of Done of released; the last stage by default
+    stages:
+      - name: dev
+        branch: dev
+        evidenceJobs: [<smoke job>, <record job>]   # every one must succeed on the exact commit
+        versionRecord: config/versions/package.dev.json
+        recordPaths: [config/versions/package.dev.json]   # optional: every file the record may change; the version record alone by default
+      - name: prod
+        branch: main
+        evidenceJobs: [<smoke job>, <record job>]
+        versionRecord: package.json
+```
+
+The version record is the file the workflow's release record pull request writes. Mission reads it and never edits it. A
+release record's merge commit is an acceptable promotion head only if it changed nothing but its `recordPaths`.
+
+## Shared State Across Worktrees
+
+Every linked worktree of a repository reads and writes the same Mission state: the primary checkout's
+`.sumr-cache`, beside the same `sumr.yaml`. When worktrees have no primary checkout (for example,
+worktrees of a bare repository), name an absolute directory that outlives them in the repository's git
+configuration, which every worktree reads:
+
+```bash
+git config sumr.missionStorageRoot /absolute/path/that/outlives/worktrees
+```
+
+This setting lives in git configuration on purpose: `sumr.yaml` is committed, and a repository must not
+choose where Mission writes on someone's machine. `sumr.yaml` has no storage key.
+
+A worktree that still has Mission state from an older Mission, in its own store or, without a remote,
+under the identity it used to have, refuses commands until `sumr mission storage relocate` (preview)
+and `--yes` (move) bring that state into the shared store.
+
+## Autonomy
+
+No configuration key grants autonomy. A key in `sumr.yaml` can be edited by anyone who can commit, an agent included,
+so an autonomy grant lives only in the repository's `autonomy-grants.json` in the shared Mission store, written by
+`sumr mission autonomy approve` with a fingerprint, an approver and an expiry. See the safety boundaries.
+
+## Workspaces
+
+`mission.workspace` configures the worktrees `sumr mission workspace create` provisions. Every field
+is optional:
+
+```yaml
+mission:
+  workspace:
+    directory: .sumr-worktrees     # beside the primary checkout; relative, no .. steps
+    setup:                         # run by the agent before writing; Mission never runs them
+      - bun install
+    ports:                         # one free port per range for each workspace
+      - name: web
+        from: 4100
+        to: 4199
+    datastores:                    # a unique name per workspace, created by your setup
+      - name: db
+        prefix: shop_test
+    disposableIgnored:             # ignored paths removing a worktree may delete without asking
+      - node_modules/              # a trailing / covers that directory at the worktree root and everything in it
+      - dist/                      # nested copies need a glob such as **/node_modules/**
+```
+
+Declare only build output and dependency trees. Mission refuses a `disposableIgnored` pattern that
+matches a common secret name, such as `*`, `.*`, `*.env`, `*.key`, `secrets/`, or `apps/**`. A pattern
+ending in `/` names one directory at the worktree root: it may not contain glob characters, start with
+`/` or `!`, or have an empty, `.`, `..`, or space-padded segment. `dir/` and `dir/**` declare the whole
+directory, which is then only searched for secret names; `dir/*` names files, which are judged one by one,
+and a nested repository under it stops the removal.
+
+Whatever the patterns say, an ignored file named like a secret is never disposable. This covers `.env`
+files (not templates such as `.env.example`), SSH private keys, keystores, `.npmrc`, `.netrc`,
+`.vault-token`, `kubeconfig`, `.docker/config.json`, Terraform variables and state, and anything under
+`.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube`, or `.gcloud`. Mission also searches directories declared
+disposable for such names, without following links.
+Mission cannot recognize every secret by its name, so never declare a directory that holds source or
+configuration.
+
+Allocations are exposed as `SUMR_PORT_<NAME>` and `SUMR_DATASTORE_<NAME>` (the name in uppercase) in
+`sumr mission workspace show <id> --json`. Automatic cleanup is not configured here: it needs a
+recorded, expiring approval from `sumr mission auto-cleanup approve`.
+
+## Intake Policy
+
+`mission.intake` decides what happens before an agent session's first code edit when no Mission covers
+that session yet. Both fields are optional:
+
+```yaml
+mission:
+  intake:
+    mode: ask # ask (default) | require | disabled
+    optOut: allow # allow (default) | deny
+```
+
+- `ask`: before the first edit, the agent asks the user once to link an existing issue or Mission
+  (`--link`), start a local Mission and link it, or continue without a Mission (`--opt-out`, only
+  when `optOut: allow`). The choice is reused for the rest of that session.
+- `require`: code waits until the session is linked to a Mission with an approved plan. `require`
+  never allows an opt-out, so `optOut: allow` beside it is rejected.
+- `disabled`: no pre-edit prompt. `sumr mission start` and every Mission gate still work.
+- A checkout on the branch an open Mission claimed in this workspace is already linked, so it is not
+  asked. Read-only research and planning never are.
+- A recorded opt-out is asked again after any change to `mode` or `optOut`. A link is asked again
+  when its Mission closes or disappears.
+- Choices are kept per agent session in Mission's store and pruned on every write: only choices
+  recorded within `mission.retentionDays`, and at most the 500 most recent, remain.
+- Upgrading: a repository with no `mission.intake` uses `ask`, so after the hooks are generated the
+  first edit of each new agent session is stopped until the user chooses. Set `mode: disabled` to keep
+  the behavior from before intake existed.
+
+## Scope Budget
+
+`mission.scope.budget` stops a Mission at a scope checkpoint before its scope grows without the
+owner seeing it. Every measure is optional:
+
+```yaml
+mission:
+  scope:
+    budget:
+      hours: 8 # active task hours: waiting between tasks does not count; blocked time and review waits are left out unless a commit landed in them, together up to this many hours; the owner's decision at a checkpoint excludes the wait there unless work was committed in it
+      changedFiles: 50 # changed or new files against the base branch
+      newFiles:
+        migrations: # any name: lowercase letters, digits, and hyphens
+          max: 3 # new files matching any of the paths
+          paths: ["**/migrations/**"]
+```
+
+- At the first claim, Mission records the configured budget, the base branch
+  (`mission.git.baseBranch` or the repository default), and the clock start. Later claims and plan
+  revisions keep them, so re-planning never resets the budget. A later claim fills in a budget or
+  base branch that was not known yet, and replaces a recorded base branch that no longer resolves
+  with the configured one when that one resolves. The base is never the branch being claimed: a claim
+  on the base branch itself records no base, so only hours are measured, and a recorded base that is
+  the claimed branch gives way to the configured one, or to none. The claim prints each replacement;
+  filling in a base branch where none is recorded is not a replacement and is not traced. When git
+  cannot answer the lookup (it times out, say), the claim keeps the recorded base branch and prints
+  git's reason.
+- Files are counted from the repository root against the merge base with the base branch, including
+  uncommitted and untracked files but not `.sumr-cache`, and only while the claimed branch is checked
+  out. A rename counts as a removed file plus a new one. Write `--from` evidence files outside the
+  worktree so they do not count as scope.
+- When the files cannot be counted, only hours are measured, and `status` and `scope show` say why:
+  another branch is checked out, no base branch is recorded, the base branch is not found as
+  `origin/<base>` or `<base>`, there is no merge base (`git fetch --unshallow` fixes a shallow clone),
+  or git timed out, passed the 16 MiB output limit, was stopped, or failed. The reason says what git
+  was doing: looking up the base branch, finding the merge base, or listing changed files.
+- The budget governs delivery work, so it stops applying once delivery is complete. That never
+  holds while a QA failure is open. Otherwise a Mission is complete when it is handed over with
+  current evidence.
+  - Current evidence means the steps the flow includes are satisfied (every task submitted
+    (`tasks.execute`) and done (`tasks.review`), validation accepted) and, in every flow, a clean
+    quality gate.
+  - Handed over means a pull request, or a terminal finish disposition other than `abandoned`
+    recorded after the current validation and quality evidence.
+- An `abandoned` disposition does not end the budget, even when a pull request is still recorded.
+  Its next action is to close the Mission, so it skips the checkpoint, but delivery commands still
+  stop at it. A QA failure reopens the delivery.
+- A QA reopen or a reopened task removes that evidence, so its rework, including PR
+  re-preparation, stops at the checkpoint again until the work is handed over anew.
+- Passing any one measure opens a scope checkpoint. `status` and `next` show
+  `Scope checkpoint: budget passed (...)`, and `task start`, `task submit`, `task complete`,
+  validation and quality reports, and PR preparation and creation stop. Review and verification
+  imports, finding resolutions, blockers, handoffs, and re-planning stay available.
+- Only the owner sets a new budget. Present a keep/cut/defer list, then record the owner's decision:
+  `sumr mission scope budget <issue-key> --hours 12 --reason "Keep X for AC-2; defer Y" --actor <owner>`.
+  Use `--changed-files <count>` and `--new-files <name>=<max>` for the other measures, and
+  `--base-branch <branch>` when the files are measured against the wrong base branch. It needs a
+  claimed Mission with the claimed branch checked out. The base must be an existing branch
+  (`origin/<branch>` or `<branch>`) other than the claimed branch, and git must be able to measure the
+  claimed branch against it: a branch with no merge base, a timeout, or output over the limit is
+  refused, and a lookup git cannot answer is reported with git's reason, never as a missing branch. A
+  Mission without a budget needs a measure with it. Each decision records the owner, the reason, the
+  spend the owner saw, and the base branch a `--base-branch` decision moved away from.
+  `sumr mission scope show <issue-key>` prints the budget, the spend, and one history, oldest first,
+  of owner decisions and base branches a claim replaced or dropped; `status` prints the same when the
+  Mission has a budget.

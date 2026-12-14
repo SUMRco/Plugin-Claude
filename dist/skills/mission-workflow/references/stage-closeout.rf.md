@@ -2,17 +2,25 @@
 
 # Mission Closeout Stage
 
-Use blockers and handoffs instead of ambiguous partial state:
+Use blockers and handoffs instead of ambiguous partial state. A handoff names the Mission, the head and the artifacts it
+relies on; the session that resumes reads `status` and `next` and checks the head again instead of trusting the handoff's
+account.
 
 ```bash
 sumr mission block <issue-key> --reason "Waiting for API contract approval"
 sumr mission report <issue-key> --type handoff --from handoff.md --accept
 sumr mission verify record <issue-key> --from mission-receipt.json
+sumr mission cleanup <issue-key>
+sumr mission cleanup <issue-key> --yes
 sumr mission finish <issue-key> --from disposition.json
 sumr mission close <issue-key>
 sumr mission clean
 sumr mission clean --older-than 30 --delete --yes
 ```
+
+`finish` records the disposition first, then warns about each unconfirmed assumption and each open question, with the command that
+resolves it; `status` for one Mission shows the same counts. Publish the decision brief (`resources/decision-brief.rf.md`) before
+finishing, so no assumption ships unconfirmed.
 
 Close delivered work only after every accepted-plan task is done with current gates, substantive
 validation is accepted, quality is accepted as `Clean`, exact-HEAD Mission verification passes, and
@@ -22,3 +30,61 @@ nonterminal. `pr_created`, `merged`, and `branch_kept` are delivered terminal di
 it does not create a PR, merge, push, change branches, or remove a workspace. Close has no force
 bypass.
 Cleanup previews eligible closed missions by default and deletes only with `--delete --yes`.
+
+`sumr mission cleanup <issue-key> --inventory` is the `cleanup.inventory` step: it previews what the Mission left behind (worktree, branches, drive attempt folders of ended runs, staging files), then `--yes --fingerprint <fingerprint>` removes what is still checked, with `--keep <ids>` and `--keep-all` to leave items alone. A selected item that is skipped keeps the step open and the exit code at 1; close requires the step when the flow enables it.
+
+When the flow has the `pr.ready` step, `finish pr_created` and `finish merged` also need the latest
+`pr status` reading to be `ready` at the head the pull request has now, with no blocking finding
+open and every recorded fix still part of that head, and close and `branch.cleanup` need the step
+done. Each refusal names what is missing and the command that clears it. Recording `abandoned`,
+`handoff_required`, or `branch_kept` is not held, but only an abandoned mission closes without a
+ready pull request: `close` after `branch_kept` is held like any other. A disposition stored earlier
+excuses nothing, and a flow without the step is not held at all.
+
+## Branch cleanup after merge and deployment
+
+`sumr mission cleanup <issue-key>` is separate from `mission clean`: it removes the merged delivery
+branch, not closed Mission cache. Run it after the pull request is merged and its deployment
+workflows finish. It previews by default and changes nothing until it runs with `--yes` after the
+human approves. The checks, the ordered actions, and the force-flag rules are in the safety
+boundaries. `--json` returns the checks, planned actions, performed actions, and the recorded
+cleanup facts.
+
+Cleanup compares the merged head with the newest branch head Mission recorded: a task submission or
+a finish disposition made on the branch. Record `pr_created` at the final head before the merge when
+later commits followed the last task submission.
+
+Mission records the cleanup facts: branch, remote, worktree, merged head, merge commit, workflow
+runs, actions taken, approver, and time. The approver is the `--actor` value, defaulting to `$USER` like
+other Mission commands; it names who ran the command, not an approval Mission observed. The first
+completed record is never rewritten. Every later run that reaches execution, and every failed partial
+run, is appended to `branchCleanupAttempts` with its time, actor, actions, outcomes, and error. The recorded branch no longer exists afterward, so finish
+with a `merged` disposition from the target branch checkout, record exact-HEAD Mission verification
+there, and close. When the flow enables `branch.cleanup`, close requires the step, and the cleanup
+preview shows a `pull_request_ready` check when the flow has `pr.ready`. Keeping the
+branch is an explicit decision: record a `branch_kept` disposition and close skips the step. When the flow enables `cleanup.inventory`, close also requires that step to be complete; see `sumr mission cleanup <issue-key> --inventory`.
+
+If cleanup stops partway, fix the cause and rerun the same command; finished actions report
+`already_done`. A provider without branch cleanup support blocks the step and prints the manual git
+commands to run instead.
+
+Mission never removes an `external` or `platform` worktree. When cleanup leaves that worktree and the
+local branch it holds for you, the run reports `partial`, records only an attempt, and the step stays
+open. Remove the worktree yourself, then rerun the command to delete the local branch and complete the
+step, or record a `branch_kept` disposition to keep them.
+
+## Retrospective
+
+Before closing, list what slowed or misled the work: a fact that was hard to find, missing data access, a check that was
+not wired in, or an expensive tool. For each one:
+
+- propose a deterministic check for a mechanical failure;
+- propose a review criterion for a judgment failure.
+
+Propose each in its canonical home (a Playbook resource, a Devkit rule, or a test), and apply it only with the owner's
+approval. A retrospective never edits generated instructions.
+
+## Attribution
+
+The trace records who changes a Mission and with which model. Read any Mission from any directory and say who you are as
+"Reading Any Mission, and Saying Who You Are" in the workflow overview describes.
