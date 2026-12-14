@@ -30,8 +30,12 @@
 !.cursor/
 !.cursor/skills/
 !.cursor/skills/sumr-*/
+!.cursor/agents/
+!.cursor/agents/sumr-*
 !.cursor/playbook-support/
 !.github/
+!.github/skills/
+!.github/skills/sumr-*/
 !.github/instructions/
 !.github/instructions/sumr-*
 !.github/agents/
