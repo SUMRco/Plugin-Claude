@@ -137,7 +137,7 @@ jobs:
           client-id: ${{ vars.SUMR_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.SUMR_RELEASE_BOT_PRIVATE_KEY }}
           owner: SUMRco
-          repositories: Plugin-Claude
+          repositories: claude
 
       - name: Open release PR
         if: steps.branch.outputs.branch != ''
@@ -153,4 +153,4 @@ jobs:
           gh pr create --base main --head "$BRANCH" \
             --title "release: plugin content from @sumrco/cli@${VERSION}" \
             --body "Automated rebuild from @sumrco/cli@${VERSION}. Review the dist/ content diff and merge to publish." \
-            || echo "::warning::Could not open the PR (SUMR Release Bot secrets missing?). Open manually: https://github.com/SUMRco/Plugin-Claude/compare/main...${BRANCH}"
+            || echo "::warning::Could not open the PR (SUMR Release Bot secrets missing?). Open manually: https://github.com/SUMRco/claude/compare/main...${BRANCH}"

@@ -10,15 +10,16 @@ This repository is a [Claude Code plugin marketplace](https://code.claude.com/do
 that packages the AI guidance shipped with the [`@sumrco/cli`](https://www.npmjs.com/package/@sumrco/cli)
 modules (Playbook, Kontract, Mission) as installable Claude Code plugins.
 
-Claude Code has no central store and no artifact upload — a marketplace is a
-git repo with a `.claude-plugin/marketplace.json` catalog, and the committed
-repo content **is** the distribution. Users add this repo as a marketplace and
-install individual plugins from it.
+A marketplace is a git repo with a `.claude-plugin/marketplace.json` catalog,
+and the committed repo content **is** the distribution. Users add this repo as
+a marketplace (`sumr`) and install plugins from it. Every SUMR plugin for
+Claude Code lives in this one marketplace; the `sumr` plugin is also submitted
+to the Claude plugin directory.
 
 ## Install
 
 ```text
-/plugin marketplace add SUMRco/Plugin-Claude
+/plugin marketplace add SUMRco/claude
 /plugin install sumr
 ```
 
@@ -34,7 +35,7 @@ install prompt:
         "sumr": {
             "source": {
                 "source": "github",
-                "repo": "SUMRco/Plugin-Claude"
+                "repo": "SUMRco/claude"
             }
         }
     },
