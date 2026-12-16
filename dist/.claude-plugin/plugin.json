@@ -8,8 +8,8 @@
         "name": "SUMR",
         "url": "https://github.com/SUMRco"
     },
-    "homepage": "https://github.com/SUMRco/Plugin-Claude",
-    "repository": "https://github.com/SUMRco/Plugin-Claude",
+    "homepage": "https://github.com/SUMRco/claude",
+    "repository": "https://github.com/SUMRco/claude",
     "license": "LicenseRef-SUMR",
     "icon": "./.claude-plugin/icon.png",
     "keywords": [

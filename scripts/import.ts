@@ -43,7 +43,7 @@ interface ImportConfig {
 }
 
 const REPO_ROOT = resolve(import.meta.dir, '..');
-const MARKETPLACE_REPO = 'SUMRco/Plugin-Claude';
+const MARKETPLACE_REPO = 'SUMRco/claude';
 const SUMR_BIN = join(REPO_ROOT, 'node_modules', '.bin', 'sumr');
 const CLI_PACKAGE_JSON = join(REPO_ROOT, 'node_modules', '@sumrco', 'cli', 'package.json');
 const SRC_CLAUDE = join(REPO_ROOT, '.claude');
