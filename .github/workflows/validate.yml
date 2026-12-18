@@ -33,7 +33,7 @@ jobs:
       - name: Rebuild plugin (freshness check)
         run: |
           bun run scripts/import.ts --no-validate
-          git diff --exit-code -- dist .claude-plugin sumr.yaml
+          git diff --exit-code -- dist directory .claude-plugin sumr.yaml
 
       - name: Install Claude Code CLI
         run: npm install -g @anthropic-ai/claude-code
@@ -46,3 +46,12 @@ jobs:
 
       - name: Validate plugin directory listing
         run: claude plugin validate dist --profile directory --strict
+
+      - name: Validate directory edition
+        run: |
+          claude plugin validate directory --strict
+          claude plugin validate directory --profile directory --strict
+          # Unverified organizations may submit at most 500 KiB of text.
+          size=$(find directory -type f ! -name '*.png' -exec cat {} + | wc -c)
+          echo "directory/ text: ${size} bytes"
+          test "$size" -lt 512000

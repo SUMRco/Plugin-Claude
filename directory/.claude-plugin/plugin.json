@@ -1,0 +1,23 @@
+{
+    "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+    "name": "sumr-mission",
+    "displayName": "SUMR Mission",
+    "version": "0.7.0",
+    "description": "Directory edition of the SUMR plugin: the Mission delivery workflow (intake, planning, delivery, quality, PR and closeout stages with agents and commands) and Playbook doc authoring. Requires the `sumr` CLI (@sumrco/cli). The full plugin, with Kontract API contracts, installs from the SUMRco/claude marketplace.",
+    "author": {
+        "name": "SUMR CO PTY LTD",
+        "url": "https://github.com/SUMRco"
+    },
+    "homepage": "https://github.com/SUMRco/claude",
+    "repository": "https://github.com/SUMRco/claude",
+    "license": "LicenseRef-SUMR",
+    "icon": "./.claude-plugin/icon.png",
+    "keywords": [
+        "mission",
+        "playbook",
+        "workflow",
+        "delivery",
+        "planning",
+        "docs"
+    ]
+}

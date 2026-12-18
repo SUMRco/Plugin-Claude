@@ -149,6 +149,7 @@ bun run build            # sync → build dist/ → regenerate manifests → val
 ```text
 .claude-plugin/
   marketplace.json          # generated catalog (name: sumr, source: ./dist)
+directory/                  # directory edition (committed, not in marketplace.json)
 dist/                       # THE plugin (committed): .claude-plugin/plugin.json
   skills/ agents/ commands/ #   + prefix-stripped generated content
   LICENSE                   #   + LICENSE; .claude-plugin/icon.png = listing icon
@@ -163,8 +164,15 @@ docs/                       # empty on purpose (Playbook requires a sources dir)
 ## Claude directory listing
 
 `dist/` is validated with `claude plugin validate dist --profile directory --strict`
-in CI. To list it on claude.ai, make this repository public and submit it as a
-plugin bundle at https://claude.ai/directory/manage.
+in CI.
+
+Until the SUMRco organization is Verified, the directory limits a submission to
+500 KiB of text and refuses names it finds close to existing listings. The full
+plugin is over that limit, so `directory/` holds a smaller **directory edition**
+(`sumr-mission`: Mission + Playbook, no Kontract) built by the same script and
+kept out of `marketplace.json`. Submit `https://github.com/SUMRco/claude/tree/main/directory`
+at https://claude.ai/directory/manage. Once verified, submit `dist/` instead.
+Installing from this marketplace is unaffected: `/plugin install sumr`.
 
 ## License
 

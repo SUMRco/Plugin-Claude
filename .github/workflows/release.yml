@@ -104,12 +104,14 @@ jobs:
           claude plugin validate . --strict
           claude plugin validate dist --strict
           claude plugin validate dist --profile directory --strict
+          claude plugin validate directory --strict
+          claude plugin validate directory --profile directory --strict
 
       - name: Push release branch if content changed
         id: branch
         if: steps.update.outcome == 'success'
         run: |
-          if git diff --quiet -- dist .claude-plugin package.json bun.lock; then
+          if git diff --quiet -- dist directory .claude-plugin package.json bun.lock; then
             echo "No changes — plugin already matches this @sumrco/cli."
             exit 0
           fi
@@ -118,7 +120,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add dist .claude-plugin package.json bun.lock
+          git add dist directory .claude-plugin package.json bun.lock
           git commit -m "release: plugin content from @sumrco/cli@${VERSION}"
           git push -f origin "$BRANCH"
           echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
