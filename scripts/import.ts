@@ -7,10 +7,12 @@
  *   1. `sumr playbook sync --channel claude` renders the bundled module
  *      resources (Playbook, Kontract, Mission) into `.claude/` here
  *      (untracked — Playbook manages those .gitignore entries).
- *   2. This script copies the generated `sumr-*` files into `dist/` — the
- *      plugin root (committed — the marketplace serves git content), strips
+ *   2. This script copies the generated `sumr-*` files into each plugin's
+ *      root (`outDir`: `dist/` for the marketplace plugin, `directory/` for
+ *      the Claude directory edition; committed — the marketplace serves git
+ *      content), strips
  *      the redundant `sumr-` prefix, rewrites provenance markers, and
- *      regenerates `dist/.claude-plugin/plugin.json` +
+ *      regenerates `<outDir>/.claude-plugin/plugin.json` +
  *      `.claude-plugin/marketplace.json`.
  *   3. `claude plugin validate` runs on the marketplace and every plugin.
  *
@@ -31,10 +33,26 @@ interface PluginSpec {
     prefixes: string[];
     category: string;
     keywords: string[];
-    /** Repo-relative path to the listing icon (PNG); copied to dist/.claude-plugin/icon.png. */
+    /** Repo-relative path to the listing icon (PNG); copied to <outDir>/.claude-plugin/icon.png. */
     icon: string;
-    /** SPDX id or LicenseRef; the repo-root LICENSE file is copied into dist/. */
+    /** SPDX id or LicenseRef; the repo-root LICENSE file is copied into <outDir>/. */
     license: string;
+    /** Plugin root, repo-relative. Default `dist`. */
+    outDir?: string;
+    /**
+     * Repo-relative README copied to `<outDir>/README.md`. The Claude directory
+     * shows a plugin's README as its listing description; without one it falls
+     * back to the repository-root README, which describes the marketplace.
+     */
+    readme?: string;
+    /** Manifest author. Default: the marketplace owner. */
+    author?: { name: string; url?: string };
+    /**
+     * `false` keeps the plugin out of marketplace.json: a build that exists
+     * only to be submitted to the Claude directory (e.g. a smaller edition
+     * under the unverified-organization size limit).
+     */
+    marketplace?: boolean;
 }
 
 interface ImportConfig {
@@ -174,10 +192,15 @@ interface ImportedCounts {
     workflows: number;
 }
 
+function outDirOf(spec: PluginSpec): string {
+    return spec.outDir ?? 'dist';
+}
+
 function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
-    // The plugin is "built" into dist/ like every other SUMR repo — but here
-    // dist/ is COMMITTED: the marketplace serves this repo's git content.
-    const pluginDir = join(REPO_ROOT, 'dist');
+    // The plugin is "built" into its outDir (dist/ by default) like every
+    // other SUMR repo — but here it is COMMITTED: the marketplace serves this
+    // repo's git content.
+    const pluginDir = join(REPO_ROOT, outDirOf(spec));
     const counts: ImportedCounts = { agents: 0, commands: 0, skills: 0, workflows: 0 };
     const renames = buildRenameMap(spec);
 
@@ -223,7 +246,7 @@ function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
         }
     }
 
-    // Listing assets: the plugin root (dist/) must carry its own icon and
+    // Listing assets: the plugin root (outDir) must carry its own icon and
     // LICENSE — the Claude directory reads them from the plugin, not the repo.
     const iconSrc = join(REPO_ROOT, spec.icon);
     const licenseSrc = join(REPO_ROOT, 'LICENSE');
@@ -233,6 +256,14 @@ function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
     mkdirSync(join(pluginDir, '.claude-plugin'), { recursive: true });
     cpSync(iconSrc, join(pluginDir, '.claude-plugin', 'icon.png'));
     cpSync(licenseSrc, join(pluginDir, 'LICENSE'));
+    const readmeDest = join(pluginDir, 'README.md');
+    if (spec.readme) {
+        const readmeSrc = join(REPO_ROOT, spec.readme);
+        if (!existsSync(readmeSrc)) fail(`README not found: ${spec.readme}`);
+        cpSync(readmeSrc, readmeDest);
+    } else {
+        rmSync(readmeDest, { force: true });
+    }
 
     if (counts.skills === 0) fail(`Plugin ${spec.name} imported 0 skills — check prefixes ${spec.prefixes.join(', ')} against ${srcSkills}. Did the module activate? (kontract init / mission init)`);
 
@@ -244,7 +275,7 @@ function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
         displayName: spec.displayName,
         version,
         description: spec.description,
-        author: config.marketplace.owner,
+        author: spec.author ?? config.marketplace.owner,
         homepage: `https://github.com/${MARKETPLACE_REPO}`,
         repository: `https://github.com/${MARKETPLACE_REPO}`,
         license: spec.license,
@@ -262,15 +293,17 @@ function writeMarketplace(version: string): void {
         name: config.marketplace.name,
         description: config.marketplace.description,
         owner: config.marketplace.owner,
-        plugins: config.plugins.map((spec) => ({
-            name: spec.name,
-            source: './dist',
-            description: spec.description,
-            author: config.marketplace.owner,
-            category: spec.category,
-            keywords: spec.keywords,
-            version,
-        })),
+        plugins: config.plugins
+            .filter((spec) => spec.marketplace !== false)
+            .map((spec) => ({
+                name: spec.name,
+                source: `./${outDirOf(spec)}`,
+                description: spec.description,
+                author: spec.author ?? config.marketplace.owner,
+                category: spec.category,
+                keywords: spec.keywords,
+                version,
+            })),
     };
     mkdirSync(join(REPO_ROOT, '.claude-plugin'), { recursive: true });
     writeFileSync(join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), `${JSON.stringify(marketplace, null, 4)}\n`);
@@ -282,13 +315,26 @@ function validate(): void {
         console.warn('⚠ `claude` CLI not found — skipping `claude plugin validate`.');
         return;
     }
-    const targets = [REPO_ROOT, join(REPO_ROOT, 'dist')];
+    const targets = [REPO_ROOT, ...config.plugins.map((spec) => join(REPO_ROOT, outDirOf(spec)))];
     for (const target of targets) {
         const result = spawnSync('claude', ['plugin', 'validate', target], { stdio: 'inherit' });
         if (result.status !== 0) fail(`Validation failed for ${target}`);
     }
 }
 
+// Each plugin is built into its own committed top-level folder, and the build
+// resets parts of that folder (component dirs, README.md), so it must be a
+// distinct plain folder name — never the repo root or a source folder.
+function checkOutDirs(): void {
+    const reserved = new Set(['assets', 'docs', 'node_modules', 'scripts']);
+    const outDirs = config.plugins.map(outDirOf);
+    for (const dir of outDirs) {
+        if (!/^[a-z0-9][a-z0-9._-]*$/i.test(dir) || reserved.has(dir)) fail(`Invalid outDir "${dir}": use a top-level folder of its own, such as dist`);
+    }
+    if (new Set(outDirs).size !== outDirs.length) fail(`Plugins must not share an outDir: ${outDirs.join(', ')}`);
+}
+
+checkOutDirs();
 if (runSync) playbookSync();
 if (!existsSync(SRC_CLAUDE)) fail('.claude not found — run `bun run import` (with sync) first.');
 
@@ -296,7 +342,7 @@ const version = cliVersion();
 console.log(`Importing from .claude (content version = @sumrco/cli@${version})`);
 for (const spec of config.plugins) {
     const counts = importPlugin(spec, version);
-    console.log(`  ✔ ${spec.name}@${version} — ${counts.skills} skills, ${counts.agents} agents, ${counts.commands} commands, ${counts.workflows} workflows`);
+    console.log(`  ✔ ${spec.name}@${version} → ${outDirOf(spec)}/ — ${counts.skills} skills, ${counts.agents} agents, ${counts.commands} commands, ${counts.workflows} workflows`);
 }
 writeMarketplace(version);
 console.log('  ✔ .claude-plugin/marketplace.json');

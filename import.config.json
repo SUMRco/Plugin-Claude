@@ -30,6 +30,34 @@
             ],
             "icon": "assets/icon.png",
             "license": "LicenseRef-SUMR"
+        },
+        {
+            "name": "sumr-mission",
+            "displayName": "SUMR Mission",
+            "description": "Directory edition of the SUMR plugin: the Mission delivery workflow (intake, planning, delivery, quality, PR and closeout stages with agents and commands) and Playbook doc authoring. Requires the `sumr` CLI (@sumrco/cli). The full plugin, with Kontract API contracts, installs from the SUMRco/claude marketplace.",
+            "sourcePackage": "@sumrco/cli",
+            "prefixes": [
+                "sumr-mission-",
+                "sumr-playbook-"
+            ],
+            "category": "development",
+            "keywords": [
+                "mission",
+                "playbook",
+                "workflow",
+                "delivery",
+                "planning",
+                "docs"
+            ],
+            "icon": "assets/icon.png",
+            "license": "LicenseRef-SUMR",
+            "outDir": "directory",
+            "readme": "assets/README.sumr-mission.md",
+            "author": {
+                "name": "SUMR CO PTY LTD",
+                "url": "https://github.com/SUMRco"
+            },
+            "marketplace": false
         }
     ]
 }
