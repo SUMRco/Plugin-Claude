@@ -111,7 +111,11 @@ jobs:
         id: branch
         if: steps.update.outcome == 'success'
         run: |
-          if git diff --quiet -- dist directory .claude-plugin package.json bun.lock; then
+          # `git status` (not `git diff`) so newly generated files count too.
+          # Assigned first so a git error stops the step (bash -e) instead of
+          # reading as "no changes".
+          changes=$(git status --porcelain -- dist directory .claude-plugin package.json bun.lock)
+          if [ -z "$changes" ]; then
             echo "No changes — plugin already matches this @sumrco/cli."
             exit 0
           fi
@@ -154,5 +158,5 @@ jobs:
           fi
           gh pr create --base main --head "$BRANCH" \
             --title "release: plugin content from @sumrco/cli@${VERSION}" \
-            --body "Automated rebuild from @sumrco/cli@${VERSION}. Review the dist/ content diff and merge to publish." \
+            --body "Automated rebuild from @sumrco/cli@${VERSION}. Review the dist/ and directory/ content diff and merge to publish." \
             || echo "::warning::Could not open the PR (SUMR Release Bot secrets missing?). Open manually: https://github.com/SUMRco/claude/compare/main...${BRANCH}"

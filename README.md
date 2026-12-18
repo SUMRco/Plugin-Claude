@@ -13,8 +13,9 @@ modules (Playbook, Kontract, Mission) as installable Claude Code plugins.
 A marketplace is a git repo with a `.claude-plugin/marketplace.json` catalog,
 and the committed repo content **is** the distribution. Users add this repo as
 a marketplace (`sumr`) and install plugins from it. Every SUMR plugin for
-Claude Code lives in this one marketplace; the `sumr` plugin is also submitted
-to the Claude plugin directory.
+Claude Code installs from this one marketplace. A smaller edition, built only
+for the Claude plugin directory and not listed in the marketplace, lives in
+`directory/`; see [Claude directory listing](#claude-directory-listing).
 
 ## Install
 
@@ -56,7 +57,7 @@ One plugin carries the guidance for every public SUMR CLI module:
 |---|---|
 | `playbook` | Playbook authoring skill + technical-writer agent |
 | `kontract` | Kontract usage, authoring, design-profile skills + spec-author agent + spec-change command |
-| `mission` | Mission workflow skill + 6 delivery agents + 6 flow commands |
+| `mission` | Mission workflow + task-transfer authorization skills + 8 delivery agents + 7 flow commands |
 
 The plugin version tracks the `@sumrco/cli` version the content was generated
 from, so users receive plugin updates when the CLI releases new bundled
@@ -76,6 +77,7 @@ module's AI resources:
         │  scripts/import.ts                          (copy, strip `sumr-` prefix, adapt)
         ▼
 dist/{.claude-plugin/plugin.json,skills,agents,commands}   (committed = the plugin)
+directory/                                           (committed directory edition)
 .claude-plugin/marketplace.json                      (committed catalog)
 ```
 
@@ -113,14 +115,14 @@ config: Claude only, no local doc sources, AGENTS.md assembly off.
 Fully automated — [release.yml](.github/workflows/release.yml) runs daily (and
 on manual dispatch or a `sumr-cli-released` repository_dispatch from the CLI
 release pipeline): it bumps `@sumrco/cli`, activates the modules, rebuilds
-`dist/`, validates strictly, and pushes only when content changed. Users pick
+`dist/` and `directory/`, validates strictly, and pushes only when content changed. Users pick
 up changes via `/plugin marketplace update sumr` (or automatic refresh).
 
 The same flow works locally when needed:
 
 ```bash
 bun update @sumrco/cli   # pick up a new CLI release (content source)
-bun run build            # sync → build dist/ → regenerate manifests → validate
+bun run build            # sync → build dist/ + directory/ → regenerate manifests → validate
 ```
 
 `scripts/import.ts` flags: `--no-sync` (reuse existing `.claude/`),
@@ -132,7 +134,9 @@ bun run build            # sync → build dist/ → regenerate manifests → val
   the public CLI bundle.
 - This repo's own docs — `sumr.yaml` declares no local Playbook sources, so
   only bundled module resources are rendered.
-- Hooks — public modules ship none today. If one ever does, adapt it to
+- Hooks — the Mission module generates SessionStart and PreToolUse hooks,
+  which `sumr playbook sync` wires into a project's `.claude/settings.json`.
+  Neither plugin ships them yet: they would need adapting to
   `hooks/hooks.json` with `${CLAUDE_PLUGIN_ROOT}` paths (plugins cannot use
   `$CLAUDE_PROJECT_DIR` settings.json wiring).
 
@@ -154,23 +158,27 @@ dist/                       # THE plugin (committed): .claude-plugin/plugin.json
   skills/ agents/ commands/ #   + prefix-stripped generated content
   LICENSE                   #   + LICENSE; .claude-plugin/icon.png = listing icon
 assets/icon.png             # Claude directory listing icon (512×512 SUMR app icon)
+assets/README.sumr-mission.md # directory edition README (its listing description)
 scripts/
-  import.ts                 # sync + build dist/ + adapt + validate
-import.config.json          # plugin metadata (name, description, prefixes, icon, license)
+  import.ts                 # sync + build dist/ and directory/ + adapt + validate
+import.config.json          # plugin metadata (name, description, prefixes, icon, license,
+                            #   and per plugin: outDir, readme, author, marketplace)
 sumr.yaml                   # Playbook channel config (claude only) + kontract profile
 docs/                       # empty on purpose (Playbook requires a sources dir)
 ```
 
 ## Claude directory listing
 
-`dist/` is validated with `claude plugin validate dist --profile directory --strict`
-in CI.
+CI validates `dist/` and `directory/` with
+`claude plugin validate <folder> --profile directory --strict`, and keeps
+`directory/` under 500 KiB of text.
 
 Until the SUMRco organization is Verified, the directory limits a submission to
 500 KiB of text and refuses names it finds close to existing listings. The full
 plugin is over that limit, so `directory/` holds a smaller **directory edition**
 (`sumr-mission`: Mission + Playbook, no Kontract) built by the same script and
-kept out of `marketplace.json`. Submit `https://github.com/SUMRco/claude/tree/main/directory`
+kept out of `marketplace.json`. Its README, which the directory shows as the
+listing description, comes from `assets/README.sumr-mission.md`. Submit `https://github.com/SUMRco/claude/tree/main/directory`
 at https://claude.ai/directory/manage. Once verified, submit `dist/` instead.
 Installing from this marketplace is unaffected: `/plugin install sumr`.
 

@@ -33,7 +33,14 @@ jobs:
       - name: Rebuild plugin (freshness check)
         run: |
           bun run scripts/import.ts --no-validate
-          git diff --exit-code -- dist directory .claude-plugin sumr.yaml
+          # `git diff` alone misses generated files that were never committed.
+          changes=$(git status --porcelain -- dist directory .claude-plugin sumr.yaml)
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            git diff -- dist directory .claude-plugin sumr.yaml
+            echo "::error::Generated plugin files are stale or uncommitted: run bun run build and commit dist/, directory/ and .claude-plugin/."
+            exit 1
+          fi
 
       - name: Install Claude Code CLI
         run: npm install -g @anthropic-ai/claude-code
@@ -52,6 +59,8 @@ jobs:
           claude plugin validate directory --strict
           claude plugin validate directory --profile directory --strict
           # Unverified organizations may submit at most 500 KiB of text.
-          size=$(find directory -type f ! -name '*.png' -exec cat {} + | wc -c)
+          set -o pipefail
+          size=$(find directory -type f ! -name '*.png' -print0 | xargs -0 cat | wc -c)
           echo "directory/ text: ${size} bytes"
+          test "$size" -gt 0
           test "$size" -lt 512000
